@@ -8,7 +8,7 @@ include "audio.inc"
 ; =============================================================================
 SECTION "PlayerVars", WRAM0
 wLinkX::            dw ; 16-bit world X (left edge of 16x32 body)
-wLinkXSub:          db ; Fractional X (0..255)
+wLinkXSub::          db ; Fractional X (0..255)
 wLinkVelXLo::       db ; Signed 8.8 horizontal velocity
 wLinkVelXHi::       db
 wLinkY::            db ; World Y of Link's feet
@@ -48,6 +48,40 @@ InitPlayer::
 	jr ResetPlayerState
 
 ; Initializes Link at DE = X, B = Y, HL = CamX
+; TryVerticalExit: A = linked room ($FF = none), C = exit dir (7 = pit drop, 8 = fly up).
+; Palaces only. Queues the room change, keeping Link's X within the NES screen, his
+; facing and active spells. Carry set if queued.
+TryVerticalExit:
+	cp $FF
+	jr z, .no
+	ld b, a
+	ld a, [wSceneKind]
+	and a ; SCENE_PALACE1
+	jr nz, .no
+	ld a, b
+	ld [wNextRoom], a
+	ld a, c
+	ld [wExitDir], a
+	cp 7
+	ld a, [wConnDownScr]
+	jr z, .gotScr
+	ld a, [wConnUpScr]
+.gotScr:
+	ld [wTargetElevScr], a
+	ld a, [wLinkX]
+	ld [wVertExitX], a
+	ld a, [wLinkFacing]
+	ld [wVertExitFacing], a
+	ld a, [wActiveBuffs]
+	ld [wVertExitBuffs], a
+	ld a, 1
+	ld [wPendingRoomChange], a
+	scf
+	ret
+.no:
+	and a
+	ret
+
 InitPlayerAtPos::
 	jr ResetPlayerState
 
@@ -269,6 +303,8 @@ CheckBossArenaTrigger:
 .trigger:
 	ld a, 1
 	ld [wBossFightState], a
+	ld a, SFX_BOSS_ROAR
+	call PlaySfx
 	ld a, [wCurPalace]
 	cp 6
 	ld a, MUSIC_GP_BOSS
@@ -1176,6 +1212,9 @@ UpdateLinkStateMachine:
 	ld a, LINK_STAB_FRAMES
 	ld [wLinkStabTimer], a
 
+	ld a, SFX_SWORD
+	call PlaySfx
+
 	; Full-HP Sword Beam or FIRE spell!
 	ld a, [wActiveBuffs]
 	bit BUFF_FIRE, a
@@ -1184,13 +1223,9 @@ UpdateLinkStateMachine:
 	ld b, a
 	ld a, [wMaxHp]
 	cp b
-	jr nz, .plainSlash
+	jr nz, .doneSlashSfx
 .doBeam:
 	call SpawnSwordBeam
-	jr .doneSlashSfx
-.plainSlash:
-	ld a, SFX_SWORD
-	call PlaySfx
 .doneSlashSfx:
 
 	ld a, [wLinkGrounded]
@@ -1277,7 +1312,7 @@ CheckSwordBreaksBlock:
 .brk:
 	call BreakMetatileAtPixel
 	ret nc
-	ld a, SFX_HIT
+	ld a, SFX_EXPLODE
 	jp PlaySfx
 
 ; -----------------------------------------------------------------------------
@@ -1721,10 +1756,21 @@ UpdateLinkVertical:
 	cp SCREEN_HEIGHT_PX
 	jr c, .inScreenY
 	bit 7, b
-	jr nz, .clampTop
+	jr nz, .offTop
+	; NES palace pits: falling out of a room with a down link (no elevator) enters it
+	ld a, [wConnDownRoom]
+	ld c, 7
+	call TryVerticalExit
+	ret c
 	ld a, 1
 	ld [wNeedsRespawn], a
 	ret
+.offTop:
+	; Flying (Fairy) out of the top of a room with an up link enters it
+	ld a, [wConnUpRoom]
+	ld c, 8
+	call TryVerticalExit
+	ret c
 .clampTop:
 	xor a
 	ld [wLinkY], a
@@ -1839,8 +1885,6 @@ CheckFootLanding:
 	inc a
 	ld [wNeedsRespawn], a
 	ld [wHudDirty], a
-	ld a, SFX_LINK_DIE
-	call PlaySfx
 	or 1 ; return NZ so we don't snap to floor
 	ret
 .chkSnap:

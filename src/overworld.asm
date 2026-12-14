@@ -263,6 +263,66 @@ UpdateOverworldCameraImmediate:
 ; -----------------------------------------------------------------------------
 ; UpdateOverworld: Step movement, collisions, random encounters, landmarks
 ; -----------------------------------------------------------------------------
+; NES bank 2 $8368 checks the standing tile for Three-Eye Rock,
+; then the tile ahead for the River Devil.
+PlayOverworldFlute:
+	ld a, SFX_FLUTE
+	call PlaySfx
+	ld a, [wOwWorld]
+	cp 2
+	ret nz
+	ld a, [wOwX]
+	cp OW_PALACE6_X
+	jr nz, .devil
+	ld a, [wOwY]
+	cp OW_FLUTE_Y
+	ret nz
+	ld hl, wTownFlags + 1
+	set FLAG_P6_REVEALED, [hl]
+	ld b, OW_PALACE6_X
+	ld c, OW_PALACE6_Y
+	call GetOwTerrainAtBC ; respects the seal after completion
+	ld e, a
+	jp QueueOwTerrainPatch
+.devil:
+	ld a, [wOwX]
+	ld b, a
+	ld a, [wOwY]
+	ld c, a
+	ld a, [wOwDir]
+	and a
+	jr z, .down
+	dec a
+	jr z, .up
+	dec a
+	jr z, .left
+	inc b
+	jr .check
+.left:
+	dec b
+	jr .check
+.down:
+	inc c
+	jr .check
+.up:
+	dec c
+.check:
+	ld a, b
+	cp OW_RIVER_DEVIL_X
+	ret nz
+	ld a, c
+	cp OW_RIVER_DEVIL_Y
+	ret nz
+	ld hl, wTownFlags + 1
+	bit FLAG_DEVIL_GONE, [hl]
+	ret nz
+	set FLAG_DEVIL_GONE, [hl]
+	ld e, OWT_DESERT
+	call QueueOwTerrainPatch
+	ld a, 10
+	ld [wOwPendingEnter], a
+	ret
+
 UpdateOverworldBanked:
 	ld a, [wOwAnim]
 	inc a
@@ -349,14 +409,7 @@ UpdateOverworldBanked:
 	ld a, [wKeyItems]
 	bit KEYITEM_FLUTE, a
 	jr z, .chkDpad
-	ld a, [wTownFlags + 1]
-	set 0, a
-	ld [wTownFlags + 1], a
-	ld a, SFX_SPELL
-	call PlaySfx
-	ld a, 10
-	ld [wOwPendingEnter], a
-	ret
+	jp PlayOverworldFlute
 .chkDpad:
 	ldh a, [hKeysHeld]
 	bit B_PAD_UP, a
@@ -429,18 +482,18 @@ UpdateOverworldBanked:
 
 ; Input: B = target tileX, C = target tileY, D = dx, E = dy
 TryStartOwStep:
-	; East Hyrule (wOwWorld == 2) River Devil blocks (26, 30) until Flute is played
+	; East Hyrule (wOwWorld == 2) River Devil blocks the road until Flute is played
 	ld a, [wOwWorld]
 	cp 2
 	jr nz, .notRiverDevil
 	ld a, b
-	cp 26
+	cp OW_RIVER_DEVIL_X
 	jr nz, .notRiverDevil
 	ld a, c
-	cp 30
+	cp OW_RIVER_DEVIL_Y
 	jr nz, .notRiverDevil
 	ld a, [wTownFlags + 1]
-	bit 0, a
+	bit FLAG_DEVIL_GONE, a
 	jr nz, .notRiverDevil
 	ld a, 11
 	ld [wOwPendingEnter], a
@@ -503,6 +556,22 @@ TryStartOwStep:
 	ret
 
 OnFinishedOverworldStep:
+	; As with rocks, walking into the hidden forest uses the Hammer.
+	ld a, [wOwWorld]
+	cp 2
+	jr nz, .terrain
+	ld a, [wOwX]
+	cp OW_NEW_KASUTO_X
+	jr nz, .terrain
+	ld a, [wOwY]
+	cp OW_NEW_KASUTO_Y
+	jr nz, .terrain
+	ld a, [wHasHammer]
+	and a
+	jr z, .terrain
+	ld hl, wTownFlags + 1
+	set FLAG_KASUTO_REVEALED, [hl]
+.terrain:
 	ld a, [wOwX]
 	ld b, a
 	ld a, [wOwY]
@@ -776,34 +845,13 @@ OnFinishedOverworldStep:
 	ld a, [wOwY]
 	cp OW_GP_Y
 	jr nz, .sealedPalace
-	ld a, [wPalacesCleared]
-	and $3F
-	cp $3F
-	jr z, .gpOpen
-	ld a, 9 ; Great Palace sealed until all 6 crystals placed
-	ld [wOwPendingEnter], a
-	ret
-.gpOpen:
+	; The electric barrier inside the entrance checks the six crystals.
 	ld a, 6
 .chkPalaceIdx:
 	ld [wCurPalace], a
-	; Seal cleared palace (for P1 also require Candle collected)
-	and a
-	jr nz, .chkClearedBit
-	ld a, [wPalace1Clear]
-	and a
-	jr z, .enterP1
-	ld a, [wHasCandle]
-	and a
-	jr nz, .sealedPalace
-.chkClearedBit:
-	ld a, [wCurPalace]
 	call BitMaskA
-	ld b, a
-	ld a, [wPalacesCleared]
-	and b
+	call IsPalaceSealed
 	jr nz, .sealedPalace
-.enterP1:
 	ld a, 3 ; Palace
 	ld [wOwPendingEnter], a
 	ret
@@ -940,6 +988,7 @@ GetOwTerrainAtBC::
 	swap a
 .lowNib:
 	and $0F
+	call ResolveEastLandmark
 
 	cp OWT_ROCK
 	jr nz, .chkPalace
@@ -948,13 +997,53 @@ GetOwTerrainAtBC::
 .chkPalace:
 	cp OWT_PALACE
 	jr nz, .doneTerrain
-	call ResolveClearedPalaceAtBC ; If bit in wPalacesCleared set, replaces A with OWT_MOUNTAIN
+	call ResolveClearedPalaceAtBC ; Sealed palaces turn into mountains
 .doneTerrain:
 	pop de
 	ld l, a
 	pop af
 	SetRomBank
 	ld a, l
+	ret
+
+ResolveEastLandmark:
+	ld d, a
+	ld a, [wOwWorld]
+	cp 2
+	jr nz, .raw
+	ld hl, wTownFlags + 1
+	ld a, b
+	cp OW_PALACE6_X
+	jr nz, .forest
+	ld a, c
+	cp OW_PALACE6_Y
+	jr nz, .raw
+	bit FLAG_P6_REVEALED, [hl]
+	jr z, .raw
+	ld a, OWT_PALACE
+	ret
+.forest:
+	cp OW_NEW_KASUTO_X
+	jr nz, .devil
+	ld a, c
+	cp OW_NEW_KASUTO_Y
+	jr nz, .raw
+	bit FLAG_KASUTO_REVEALED, [hl]
+	jr z, .raw
+	ld a, OWT_TOWN
+	ret
+.devil:
+	cp OW_RIVER_DEVIL_X
+	jr nz, .raw
+	ld a, c
+	cp OW_RIVER_DEVIL_Y
+	jr nz, .raw
+	bit FLAG_DEVIL_GONE, [hl]
+	jr z, .raw
+	ld a, OWT_DESERT
+	ret
+.raw:
+	ld a, d
 	ret
 
 ; BANK_WORLD must be mapped! Input B = tileX, C = tileY.
@@ -1000,8 +1089,51 @@ ResolveBrokenBoulderAtBC:
 	ld a, OWT_ROCK
 	ret
 
+
+; NES banks 1/2 $879B. A = one palace bit. NZ only if both the crystal
+; and that palace's treasure are recorded. Preserve BC for terrain reads.
+IsPalaceSealed:
+	ld d, a
+	ld a, [wPalacesCleared]
+	and d
+	ret z
+	bit 0, d
+	jr z, .keyItem
+	ld a, [wHasCandle]
+	and a
+	ret
+.keyItem:
+	ld a, [wKeyItems]
+	bit 1, d
+	jr nz, .glove
+	bit 2, d
+	jr nz, .raft
+	bit 3, d
+	jr nz, .boots
+	bit 4, d
+	jr nz, .flute
+	bit 5, d
+	jr nz, .cross
+	or 1 ; Great Palace completion has no treasure
+	ret
+.glove:
+	bit KEYITEM_GLOVE, a
+	ret
+.raft:
+	bit KEYITEM_RAFT, a
+	ret
+.boots:
+	bit KEYITEM_BOOTS, a
+	ret
+.flute:
+	bit KEYITEM_FLUTE, a
+	ret
+.cross:
+	bit KEYITEM_CROSS, a
+	ret
+
 ; BANK_WORLD must be mapped! Input B = tileX, C = tileY.
-; Output A = OWT_MOUNTAIN if palace already cleared, else OWT_PALACE. Preserves BC.
+; Output A = OWT_MOUNTAIN if palace sealed, else OWT_PALACE. Preserves BC.
 ResolveClearedPalaceAtBC:
 	ld hl, ClearedPalaceTable
 .loop:
@@ -1018,9 +1150,8 @@ ResolveClearedPalaceAtBC:
 	ld a, [hli] ; y
 	cp c
 	jr nz, .next1
-	ld d, [hl] ; bitmask
-	ld a, [wPalacesCleared]
-	and d
+	ld a, [hl] ; palace bitmask
+	call IsPalaceSealed
 	jr z, .keepPalace
 	ld a, OWT_MOUNTAIN
 	ret
@@ -1033,6 +1164,29 @@ ResolveClearedPalaceAtBC:
 	jr .loop
 .keepPalace:
 	ld a, OWT_PALACE
+	ret
+
+QueueOwTerrainPatch:
+	; Queue 2x2 VRAM patch for replacement terrain E at (B*2, C*2)
+	ld a, b
+	add a, a
+	ld [wTilePatchCol], a
+	ld a, c
+	add a, a
+	ld [wTilePatchRow], a
+	ld a, e
+	add a, a
+	add a, a
+	ld hl, wTilePatchTiles
+	ld [hli], a
+	inc a
+	ld [hli], a
+	inc a
+	ld [hli], a
+	inc a
+	ld [hl], a
+	ld a, 1
+	ld [wTilePatchPending], a
 	ret
 
 ; Breaks boulder at (B, C) using Hammer, updates wBrokenBoulders, plays SFX,
@@ -1066,26 +1220,7 @@ BreakBoulderAtBC:
 	or d
 	ld [wBrokenBoulders], a
 
-	; Queue 2x2 VRAM patch for replacement terrain E at (B*2, C*2)
-	ld a, b
-	add a, a
-	ld [wTilePatchCol], a
-	ld a, c
-	add a, a
-	ld [wTilePatchRow], a
-	ld a, e
-	add a, a
-	add a, a
-	ld hl, wTilePatchTiles
-	ld [hli], a
-	inc a
-	ld [hli], a
-	inc a
-	ld [hli], a
-	inc a
-	ld [hl], a
-	ld a, 1
-	ld [wTilePatchPending], a
+	call QueueOwTerrainPatch
 
 	pop af
 	SetRomBank
@@ -1585,7 +1720,7 @@ def OM_LIFE equ 7 ; Countdown in 16-frame ticks
 
 SECTION "OwEncounterBanked", ROMX, BANK[BANK_BATTLE]
 
-; Input: A = OW_ENC_*, B = terrain idx (0..5) -> picks wCurUniqueRoom & wExitDir for random encounter
+; Input: A = OW_ENC_*, B = terrain idx (0..5 wild, 6=Road) -> picks wCurUniqueRoom & wExitDir for random encounter
 SelectRndBattleBiome:
 	cp OW_ENC_FAIRY
 	jr nz, .notFairy
@@ -1599,10 +1734,22 @@ SelectRndBattleBiome:
 	jr .setRoom
 .notFairy:
 	push af
-	ld a, 5 ; Center spawn in 48-col arena
+	ld a, 5 ; Center spawn in arena (48-col wild or 16-col empty road)
 	ld [wExitDir], a
 	pop af
+	ld c, a ; save OW_ENC_*
+	ld a, b
+	cp 6 ; Road/path tile -> empty single-screen desert encounter (NES Bank 1/2 Area $39 page 1)
+	jr nz, .notRoad
+	ld a, [wOwWorld]
+	cp 2
+	ld a, 57 ; BiomeRndWhRoad (16-col empty desert, 0 enemies)
+	jr c, .setRoom
+	ld a, 69 ; BiomeRndEhRoad (16-col empty desert, 0 enemies)
+	jr .setRoom
+.notRoad:
 	sla b ; B = terrainIdx * 2
+	ld a, c
 	cp OW_ENC_HARD
 	jr nz, .notHard
 	inc b
@@ -1625,7 +1772,7 @@ SelectRndBattleBiome:
 	ret
 
 RndBiomeTable:
-	; WH/DM (world < 2): Grass W/H, Desert W/H, Forest W/H, Swamp W/H, Grave W/H, Lava/Road W/H
+	; WH/DM (world < 2): Grass W/H, Desert W/H, Forest W/H, Swamp W/H, Grave W/H, Lava W/H
 	db 49, 50, 47, 48, 51, 52, 53, 54, 55, 56, 68, 68
 	; EH/MI (world >= 2): Grass W/H, Desert W/H, Forest W/H, Swamp W/H, Grave W/H, Lava W/H
 	db 60, 61, 58, 59, 62, 63, 64, 65, 66, 67, 68, 68
@@ -1798,15 +1945,22 @@ UpdateOwEncountersBanked::
 	call CheckDespawnCurOwSlotOffscreen
 	jr c, .nextMon
 
-	; Check collision with Link (only trigger if Link's center tile is wild encounter terrain)
+	; Check collision with Link (trigger on wild encounter terrain or Road/path tile)
 	call CheckCurOwSlotHitsLink
 	jr nc, .nextMon
 	call GetLinkCenterTerrainA
+	ld c, a ; C = OWT_* terrain at Link's center (preserved by GetEncounterTerrainIdxA)
 	call GetEncounterTerrainIdxA
-	jr nc, .nextMon
-
-	; Trigger Encounter (Weak / Hard / Fairy)!
-	ld b, a ; B = terrain idx (0..5)
+	jr c, .trigEnc
+	ld a, c
+	cp OWT_ROAD
+	jr nz, .nextMon
+	ld a, 6 ; Road/path terrain index
+.trigEnc:
+	; Trigger Encounter (Weak / Hard / Fairy / Road)!
+	ld b, a ; B = terrain idx (0..5 wild, 6=Road)
+	ld a, c ; A = OWT_* terrain at Link's center
+	ld [wOwLastTerrain], a
 	call GetCurOwSlotPtr
 	ld a, [hl] ; OM_TYPE (1..3)
 	ld [wOwEncounterKind], a

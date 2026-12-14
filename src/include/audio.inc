@@ -52,6 +52,8 @@ def NUM_MUSIC_TRACKS     equ 18
 
 def SFX_KIND_CH1_SWEEP   equ 0
 def SFX_KIND_CH4_SWEEP   equ 1
-def NUM_SFX              equ 20
+def SFX_KIND_CH1_RICH    equ 2
+def SFX_KIND_CH4_ENV     equ 3
+def NUM_SFX              equ 30
 
 ENDC ; AUDIO_INC

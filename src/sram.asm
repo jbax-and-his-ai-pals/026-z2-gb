@@ -25,7 +25,7 @@ wOwX::            db ; Saved Overworld tile X (0..63)
 wOwY::            db ; Saved Overworld tile Y (0..74)
 wOwWorld::        db ; 0=WH, 1=DM, 2=EH, 3=MI
 wHasHammer::      db ; 1 if collected Hammer in Death Mountain
-wBrokenBoulders:: db ; Bitmask of shattered boulders (bits 0..4) + secret P-bags (5..6)
+wBrokenBoulders:: db ; Bitmask of shattered boulders (bits 0..4 and 7) + secret P-bags (5..6)
 wHasDownthrust::  db ; 1 if Downthrust learned from Mido Sword Master
 wHasUpthrust::    db ; 1 if Upthrust learned from Darunia Sword Master
 wKeyItems::       dw ; 16-bit key items bitmask (Glove, Raft, Boots, Flute, Cross, MagicKey, Trophy, Med, Water, Child, Letter, Mirror, Clear)
@@ -33,8 +33,8 @@ wPalacesCleared:: db ; Bits 0..6 = P1..P6 + GP
 wContainersFound:: db ; Bits 0..3 = Heart Containers, 4..7 = Magic Containers
 wDollsFound::     db ; Bits 0..7 = 1-Up Dolls
 wTownFlags::      dw ; Quest/Bridge/Hidden Town flags
-wUnlockedDoors::  ds 16 ; 128 unique palace door bits
-wCollectedItems:: ds 16 ; 128 unique palace item bits
+wUnlockedDoors::  ds 24 ; 192 unique palace door bits (covers all 181 palace rooms)
+wCollectedItems:: ds 24 ; 192 unique palace item bits (covers all 181 palace rooms)
 wUniqueBagsFound:: db ; Persistent P-bag bits (0..7) in unique caves/biomes
 wSramEnd::
 ; Transient (not persisted to SRAM)
@@ -45,6 +45,7 @@ wPendingLevelUp:: db ; 1 when XP reaches threshold
 wPendingXp::      dw ; Queued XP to tick into wXp gradually (10/frame or 1/frame)
 wThunderCast::    db ; 1 if THUNDER cast in current room (breaks Thunderbird shield)
 wCurPalace::      db ; 0..6 = Palace 1..6 + Great Palace
+wXpStealPending:: db ; XP still to drain, 1 per frame (NES $05E8, set by steal-bit enemy contact)
 
 SECTION "SramCode", ROM0
 
@@ -360,6 +361,20 @@ AddXp::
 ; UpdatePendingXp: Transfers 10 XP/frame (or 1 if < 10) from wPendingXp to wXp
 ; -----------------------------------------------------------------------------
 UpdatePendingXp::
+	; NES $D477: drain 1 XP per frame after a steal-bit enemy hit (floors at 0)
+	ld a, [wXpStealPending]
+	and a
+	jr z, .noSteal
+	dec a
+	ld [wXpStealPending], a
+	ld de, 1
+	call SubtractXp
+	ldh a, [hGlobalFrame]
+	and 1
+	jr nz, .noSteal
+	ld a, SFX_CURSOR
+	call PlaySfx
+.noSteal:
 	ld a, [wPendingXp]
 	ld l, a
 	ld a, [wPendingXp + 1]
@@ -397,6 +412,7 @@ UpdatePendingXp::
 ; FlushPendingXp: Immediately transfers all wPendingXp into wXp
 ; -----------------------------------------------------------------------------
 FlushPendingXp::
+	call FlushDeathPoofXp
 	ld a, [wPendingXp]
 	ld e, a
 	ld a, [wPendingXp + 1]

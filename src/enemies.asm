@@ -196,8 +196,9 @@ InitBossArenaIfBoss:
 	ld [wBossFightState], a
 	ret
 .notDarkLink:
-	cp ENT_HORSEHEAD
-	jr nz, .otherPalaceBoss
+	cp ENT_THUNDERBIRD
+	jr z, .thunderArena
+	; Palaces 1..6 bosses fight in screen 1 (X=256..560) before col 36 locked door
 	ld a, 1
 	ld [wBossHasArena], a
 	ld hl, 256
@@ -205,7 +206,7 @@ InitBossArenaIfBoss:
 	ld [wBossArenaMinX], a
 	ld a, h
 	ld [wBossArenaMinX + 1], a
-	ld hl, 512
+	ld hl, 560
 	ld a, l
 	ld [wBossArenaMaxX], a
 	ld a, h
@@ -216,166 +217,27 @@ InitBossArenaIfBoss:
 	ld a, h
 	ld [wBossTrigX + 1], a
 	ret
-.otherPalaceBoss:
+.thunderArena:
 	ld a, 1
 	ld [wBossHasArena], a
-	ld hl, 512
+	ld hl, 448
 	ld a, l
 	ld [wBossArenaMinX], a
 	ld a, h
 	ld [wBossArenaMinX + 1], a
-	ld hl, 1024
+	ld hl, 768
 	ld a, l
 	ld [wBossArenaMaxX], a
 	ld a, h
 	ld [wBossArenaMaxX + 1], a
-	ld hl, 528
+	ld hl, 464
 	ld a, l
 	ld [wBossTrigX], a
 	ld a, h
 	ld [wBossTrigX + 1], a
 	ret
 
-ClampBossToArena:
-	ld a, [wBossHasArena]
-	and a
-	ret z
-	ld de, ACT_XLO
-	call GetCurPtrPlusDE
-	ld e, [hl]
-	inc hl
-	ld d, [hl] ; DE = actor X
-	ld a, [wBossArenaMinX + 1]
-	cp d
-	jr c, .chkMax
-	jr nz, .clampMin
-	ld a, [wBossArenaMinX]
-	cp e
-	jr c, .chkMax
-	jr z, .chkMax
-.clampMin:
-	ld a, [wBossArenaMinX + 1]
-	ld [hld], a
-	ld a, [wBossArenaMinX]
-	ld [hl], a
-	ret
-.chkMax:
-	ld a, [wBossArenaMaxX]
-	sub 16
-	ld c, a
-	ld a, [wBossArenaMaxX + 1]
-	sbc 0
-	ld b, a ; BC = maxX
-	ld a, d
-	cp b
-	ret c
-	jr nz, .clampMax
-	ld a, e
-	cp c
-	ret c
-	ret z
-.clampMax:
-	ld [hl], b
-	dec hl
-	ld [hl], c
-	ret
-
-; Draws 4 diagonal explosion bursts around (B+4, D-16) during boss death.
-; Preserves BC, DE.
-RenderBossExplosion:
-	push bc
-	push de
-	ld de, ACT_TIMER
-	call GetCurPtrPlusDE
-	ld a, 75
-	sub [hl]
-.mod25:
-	cp 25
-	jr c, .radOk
-	sub 25
-	jr .mod25
-.radOk:
-	add a, 4
-	pop de
-	pop bc
-	ld c, a ; C = radius (4..28)
-	push bc
-	push de
-
-	; Center: cx = B + 4, cy = D - 16
-	ld a, b
-	add a, 4
-	ld b, a
-	ld a, d
-	sub 16
-	ld d, a
-
-	push bc
-	push de
-	ld de, ACT_TIMER
-	call GetCurPtrPlusDE
-	ld a, [hl]
-	pop de
-	pop bc
-	and 4
-	ld l, SPR_TORCH_FLAME
-	jr z, .gotTile
-	ld l, SPR_CRYSTAL
-.gotTile:
-	ld e, 0
-	; 1: (cx - r, cy - r)
-	push bc
-	push de
-	ld a, b
-	sub c
-	ld b, a
-	ld a, d
-	sub c
-	ld d, a
-	ld a, l
-	call PushOamSprite
-	pop de
-	pop bc
-	; 2: (cx + r, cy - r)
-	push bc
-	push de
-	ld a, b
-	add a, c
-	ld b, a
-	ld a, d
-	sub c
-	ld d, a
-	ld a, l
-	call PushOamSprite
-	pop de
-	pop bc
-	; 3: (cx - r, cy + r)
-	push bc
-	push de
-	ld a, b
-	sub c
-	ld b, a
-	ld a, d
-	add a, c
-	ld d, a
-	ld a, l
-	call PushOamSprite
-	pop de
-	pop bc
-	; 4: (cx + r, cy + r)
-	ld a, b
-	add a, c
-	ld b, a
-	ld a, d
-	add a, c
-	ld d, a
-	ld a, l
-	call PushOamSprite
-
-	pop de
-	pop bc
-	ret
-
+; ClampBossToArena and RenderBossExplosion moved to BANK_CODE_AI (EnemyAiCode)
 ; =============================================================================
 ; Actor Spawning
 ; =============================================================================
@@ -384,6 +246,33 @@ ClearActors::
 	ld bc, MAX_ACTORS * ACTOR_STRIDE
 	xor a
 	jp MemSet
+
+; Two alternating lightning frames, 8x16 each.
+BarrierTiles:
+	dw `00033000, `00323000, `00320000, `03230000
+	dw `03200000, `03233300, `03322300, `00032000
+	dw `00323000, `00320000, `03230000, `03233330
+	dw `03332230, `00032000, `00323000, `00330000
+	dw `00033000, `00032300, `00002300, `00003230
+	dw `00000230, `00333230, `00322330, `00023000
+	dw `00032300, `00002300, `00003230, `03333230
+	dw `03223330, `00002300, `00032300, `00003300
+
+ASSERT @ - BarrierTiles == 64
+
+; Stone emitter and energy orb use the same two pairs as the other
+; hazard overlays. These three controller types occupy separate rooms.
+ShooterTiles:
+	dw `00000000, `33333300, `31111230, `31222123
+	dw `31233223, `32311333, `33133333, `32133333
+	dw `32133333, `33133333, `32311333, `31233223
+	dw `31222123, `31111230, `33333300, `00000000
+	dw `00000000, `00000000, `00000000, `00030000
+	dw `00333000, `03312330, `03111230, `33112233
+	dw `03222330, `03333300, `00030000, `00000000
+	dw `00000000, `00000000, `00000000, `00000000
+
+ASSERT @ - ShooterTiles == 64
 
 ; Spawns actors for current wSceneKind / wCurrentRoom
 SpawnRoomActors::
@@ -478,6 +367,13 @@ SpawnRoomActors::
 	pop bc
 	jp .skipSpawn
 .notBossOrCry:
+	cp ENT_CANDLE
+	jr nz, .notCandle
+	ld a, [wHasCandle]
+	and a
+	jp nz, .skipSpawn
+	ld a, ENT_CANDLE
+.notCandle:
 	cp ENT_KEY_ITEM
 	jr nz, .chkDoorSpawn
 	push bc
@@ -506,6 +402,7 @@ SpawnRoomActors::
 	pop bc
 	pop de
 	pop hl
+	ld a, ENT_KEY_ITEM
 	jp .notDoor
 .chkDoorSpawn:
 	cp ENT_LOCKED_DOOR
@@ -513,10 +410,6 @@ SpawnRoomActors::
 	; Check wUnlockedDoors bit for (wCurPalace, wCurrentRoom)
 	push bc
 	push hl
-	ld a, [wCurrentRoom]
-	and 7
-	call BitMaskA
-	ld b, a
 	call GetPalaceDoorFlagHL
 	ld a, [hl]
 	and b
@@ -529,11 +422,9 @@ SpawnRoomActors::
 	jr nz, .notKey
 	push bc
 	push hl
-	ld a, [wCurrentRoom]
-	and 7
-	call BitMaskA
-	ld b, a
+	push de
 	call GetPalaceItemFlagHL
+	pop de
 	ld a, [hl]
 	and b
 	pop hl
@@ -541,11 +432,47 @@ SpawnRoomActors::
 	ld a, ENT_KEY
 	jr nz, .skipSpawn
 .notKey:
+	; LCD is off and palace BG data is resident. Only these rooms use
+	; the hazard overlay, so boss and normal enemy tiles stay intact.
+	cp ENT_BLOCK_GEN
+	jr z, .blockTiles
+	cp ENT_ORB_SHOOTER
+	jr nz, .notShooter
+	push hl
+	ld hl, ShooterTiles
+	jr .loadHazard
+.notShooter:
+	cp ENT_GP_BARRIER
+	jr nz, .checkMusic
+	push hl
+	ld hl, BarrierTiles
+	jr .loadHazard
+.blockTiles:
+	push hl
+	ld hl, TILEBLOCK2 + $22 * 16 ; MT_BREAKABLE in OBJ column order
+.loadHazard:
+	push af
+	push bc
+	push de
+	ld de, TILEBLOCK0 + SPR_HAZARD * 16
+	ld bc, 64
+	call MemCopy
+	pop de
+	pop bc
+	pop af
+	pop hl
+.checkMusic:
 	cp ENT_DARK_LINK
 	jr nz, .notDarkLinkMusic
 	push af
+	push hl
+	push bc
+	push de
 	ld a, MUSIC_DARK_LINK
 	call PlayMusic
+	pop de
+	pop bc
+	pop hl
 	pop af
 .notDarkLinkMusic:
 	cp ENT_WOSU
@@ -569,22 +496,6 @@ SpawnRoomActors::
 	jp nz, .p1Loop
 
 .p1Done:
-	; Extra Candle treasure in Palace 1 Room 3 (if not yet collected)
-	ld a, [wCurPalace]
-	and a
-	jr nz, .noCandle
-	ld a, [wCurrentRoom]
-	cp 3
-	jr nz, .noCandle
-	ld a, [wHasCandle]
-	and a
-	jr nz, .noCandle
-	ld a, ENT_CANDLE
-	ld de, 880
-	ld b, 112
-	ld c, 0
-	call AddActor
-.noCandle:
 	pop af
 	SetRomBank
 	ret
@@ -924,31 +835,32 @@ SetActorInitialStats:
 	cp ENT_STALFOS
 	jp z, .stalfos
 	cp ENT_KNUCKLE_ORG
-	jp z, .knOrg
+	jp z, .hp16
 	cp ENT_KNUCKLE_RED
 	jp z, .knRed
 	cp ENT_KNUCKLE_BLU
 	jp z, .knBlu
+	; Initial HP from 4:$9421/$A921, 4:$BC76 and 5:$9421.
 	cp ENT_HORSEHEAD
-	jp z, .boss
-	cp ENT_HELMETHEAD
-	jp z, .boss24
-	cp ENT_REBONACK
-	jp z, .boss28
-	cp ENT_CAROCK
-	jp z, .boss16
-	cp ENT_GOOMA
 	jp z, .boss32
+	cp ENT_HELMETHEAD
+	jp z, .boss48
+	cp ENT_REBONACK
+	jp z, .boss72
+	cp ENT_CAROCK
+	jp z, .hp16
+	cp ENT_GOOMA
+	jp z, .boss144
 	cp ENT_BARBA
-	jp z, .boss36
+	jp z, .boss192
 	cp ENT_FOKKA
 	jp z, .fokkaHp
 	cp ENT_WIZROBE
 	jp z, .wizrobeHp
 	cp ENT_THUNDERBIRD
-	jp z, .boss
+	jp z, .boss192
 	cp ENT_DARK_LINK
-	jp z, .boss
+	jp z, .darkLinkHits
 	cp ENT_BUBBLE
 	jp z, .bubble
 	cp ENT_SWORD_MASTER
@@ -962,9 +874,13 @@ SetActorInitialStats:
 	cp ENT_LIZALFOS + 1
 	jr c, .battleEnemyHp
 	cp ENT_BUBBLE_GEN
-	jr z, .bubble
+	jp z, .bubble
 	cp ENT_ROCK_GEN
-	jr z, .bubble
+	jp z, .bubble
+	cp ENT_MOBLIN_GEN
+	jp z, .bubble
+	cp ENT_ACHE_GEN
+	jp z, .bubble
 	jr .defaultHp
 .chkOrigBattle:
 	cp ENT_HEART_CONT
@@ -1014,7 +930,7 @@ SetActorInitialStats:
 	jr z, .writeRest
 	ld d, 14 ; Red Stalfos
 	jr .writeRest
-.knOrg:
+.hp16:
 	ld d, 16
 	jr .writeRest
 .knRed:
@@ -1023,23 +939,23 @@ SetActorInitialStats:
 .knBlu:
 	ld d, 40
 	jr .writeRest
-.boss:
-	ld d, 40
-	jr .writeRest
-.boss24:
-	ld d, 24
-	jr .writeRest
-.boss28:
-	ld d, 28
-	jr .writeRest
-.boss16:
-	ld d, 16
+.darkLinkHits:
+	ld d, 8 ; 5:$979A initializes a hit counter, not attack-scaled HP
 	jr .writeRest
 .boss32:
 	ld d, 32
 	jr .writeRest
-.boss36:
-	ld d, 36
+.boss48:
+	ld d, 48
+	jr .writeRest
+.boss72:
+	ld d, 72
+	jr .writeRest
+.boss144:
+	ld d, 144
+	jr .writeRest
+.boss192:
+	ld d, 192
 	jr .writeRest
 .fokkaHp:
 	ld d, 20
@@ -1101,27 +1017,66 @@ CallBankAiHL::
 .callHL:
 	jp hl
 
-; Returns HL = wUnlockedDoors + (wCurPalace & 7)*2 + ((wCurrentRoom >> 3) & 1)
+PalaceRoomBitBase::
+	db 0, 14, 35, 50, 71, 99, 126, 181
+
+; DE = door X. Return HL = save byte, B = mask. P4 rooms 3 and 6
+; each have doors at X=288 and 688. Old saves unlocked both at once.
+; Honor that room bit, but write new unlocks to spare bits 184..187.
 GetPalaceDoorFlagHL::
+	push de
 	ld hl, wUnlockedDoors
-	jr AddPalaceRoomByteOfs
+	call AddPalaceRoomByteOfs
+	pop de
+	ld a, [wCurPalace]
+	cp 3
+	ret nz
+	ld a, [hl]
+	and b
+	ret nz
+	ld a, [wCurrentRoom]
+	cp 3
+	jr z, .firstPair
+	cp 6
+	ret nz
+	ld b, %00000100
+	jr .pickSide
+.firstPair:
+	ld b, %00000001
+.pickSide:
+	ld hl, wUnlockedDoors + 23
+	bit 1, d ; high byte is 1 on the left, 2 on the right
+	ret z
+	sla b
+	ret
+
 GetPalaceItemFlagHL::
 	ld hl, wCollectedItems
 AddPalaceRoomByteOfs:
+	push hl
 	ld a, [wCurPalace]
-	and 7
-	add a, a
+	cp 7
+	jr c, .pOk
+	xor a
+.pOk:
+	ld e, a
 	ld d, 0
-	ld e, a
+	ld hl, PalaceRoomBitBase
+	add hl, de
 	ld a, [wCurrentRoom]
-	rlca
-	rlca
-	rlca
-	rlca
-	rlca
-	and 1
-	add a, e
+	add a, [hl]
+	ld c, a
+	and 7
+	call BitMaskA
+	ld b, a
+	ld a, c
+	rrca
+	rrca
+	rrca
+	and $1F
 	ld e, a
+	ld d, 0
+	pop hl
 	add hl, de
 	ret
 
@@ -1214,7 +1169,8 @@ CastSpellTransformBotsBanked:
 	jr nz, .lp
 	ret
 
-; THUNDER spell: deals 32 damage to all active enemies on screen
+; 0:$91FB clears projectiles and checks active targets. The GB keeps the
+; entire room resident, so intersect actor X..X+15 with the 160px viewport.
 CastThunderDamageBanked:
 	ld hl, wActors
 	ld b, MAX_ACTORS
@@ -1222,34 +1178,80 @@ CastThunderDamageBanked:
 	push bc
 	push hl
 	ld a, [hl]
-	cp ENT_BOT
-	jr z, .hit
-	cp ENT_STALFOS
+	cp ENT_ENEMY_BOLT
+	jr z, .clearShot
+	cp ENT_ENERGY_ORB
+	jr nz, .enemy
+.clearShot:
+	ld [hl], ENT_NONE
+	jr .nxt
+.enemy:
+	and a
+	jr z, .nxt
+	ld c, a
+	inc hl
+	ld a, [hli]
+	ld e, a
+	ld d, [hl]
+	ld hl, 15
+	add hl, de
+	ld a, [wCamX]
+	ld e, a
+	ld a, [wCamX + 1]
+	ld d, a
+	ld a, l
+	sub e
+	ld l, a
+	ld a, h
+	sbc d
+	jr nz, .nxt
+	ld a, l
+	cp SCREEN_WIDTH_PX + 15
+	jr nc, .nxt
+	ld a, c
+	ld b, 50 ; 7:$E675
+	cp ENT_THUNDERBIRD
+	jr nz, .normal
+	ld a, [wBossFightState]
+	cp 1
+	jr nz, .nxt
+	ld [wThunderCast], a
+	ld b, 2 ; special Thunder vulnerability, 0:$9228 selects attack 1
+	jr .hit
+.normal:
+	call IsPalaceBossA
 	jr c, .nxt
 	cp ENT_BUBBLE
+	jr nz, .notBubble
+	ld a, [wSceneKind]
+	and a ; SCENE_PALACE1: wCurPalace is stale outside palaces
+	jr nz, .hit
+	ld a, [wCurPalace]
+	cp 6
 	jr z, .nxt
+	jr .hit
+.notBubble:
 	cp ENT_KEY
 	jr c, .hit
-	cp ENT_ACHE
-	jr z, .hit
-	cp ENT_WOSU
-	jr z, .hit
-	cp ENT_BAGOBAGO
-	jr c, .chkLowThun
-	cp ENT_LIZALFOS + 1
-	jr c, .hit
-	jr .nxt
-.chkLowThun:
 	cp ENT_LOWDER
 	jr c, .nxt
 	cp ENT_GORIYA + 1
+	jr c, .hit
+	cp ENT_FOKKA
+	jr z, .hit
+	cp ENT_WIZROBE
+	jr z, .hit
+	cp ENT_ACHE
+	jr c, .nxt
+	cp ENT_LIZALFOS + 1
 	jr nc, .nxt
 .hit:
+	pop hl
+	push hl
 	ld a, l
 	ld [wCurActorPtr], a
 	ld a, h
 	ld [wCurActorPtr + 1], a
-	ld b, 32
 	call DamageCurActorByB
 .nxt:
 	pop hl
@@ -1257,7 +1259,147 @@ CastThunderDamageBanked:
 	add hl, de
 	pop bc
 	dec b
-	jr nz, .lp
+	jp nz, .lp
+	ret
+
+ClampBossToArena:
+	ld a, [wBossHasArena]
+	and a
+	ret z
+	ld de, ACT_XLO
+	call GetCurPtrPlusDE
+	ld e, [hl]
+	inc hl
+	ld d, [hl] ; DE = actor X
+	ld a, [wBossArenaMinX + 1]
+	cp d
+	jr c, .chkMax
+	jr nz, .clampMin
+	ld a, [wBossArenaMinX]
+	cp e
+	jr c, .chkMax
+	jr z, .chkMax
+.clampMin:
+	ld a, [wBossArenaMinX + 1]
+	ld [hld], a
+	ld a, [wBossArenaMinX]
+	ld [hl], a
+	ret
+.chkMax:
+	ld a, [wBossArenaMaxX]
+	sub 16
+	ld c, a
+	ld a, [wBossArenaMaxX + 1]
+	sbc 0
+	ld b, a ; BC = maxX
+	ld a, d
+	cp b
+	ret c
+	jr nz, .clampMax
+	ld a, e
+	cp c
+	ret c
+	ret z
+.clampMax:
+	ld [hl], b
+	dec hl
+	ld [hl], c
+	ret
+
+; Draws 4 diagonal explosion bursts around (B+4, D-16) during boss death.
+; Preserves BC, DE.
+RenderBossExplosion:
+	push bc
+	push de
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	ld a, 75
+	sub [hl]
+.mod25:
+	cp 25
+	jr c, .radOk
+	sub 25
+	jr .mod25
+.radOk:
+	add a, 4
+	pop de
+	pop bc
+	ld c, a ; C = radius (4..28)
+	push bc
+	push de
+
+	; Center: cx = B + 4, cy = D - 16
+	ld a, b
+	add a, 4
+	ld b, a
+	ld a, d
+	sub 16
+	ld d, a
+
+	push bc
+	push de
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	pop de
+	pop bc
+	and 4
+	ld l, SPR_TORCH_FLAME
+	jr z, .gotTile
+	ld l, SPR_CRYSTAL
+.gotTile:
+	ld e, 0
+	; 1: (cx - r, cy - r)
+	push bc
+	push de
+	ld a, b
+	sub c
+	ld b, a
+	ld a, d
+	sub c
+	ld d, a
+	ld a, l
+	call PushOamSprite
+	pop de
+	pop bc
+	; 2: (cx + r, cy - r)
+	push bc
+	push de
+	ld a, b
+	add a, c
+	ld b, a
+	ld a, d
+	sub c
+	ld d, a
+	ld a, l
+	call PushOamSprite
+	pop de
+	pop bc
+	; 3: (cx - r, cy + r)
+	push bc
+	push de
+	ld a, b
+	sub c
+	ld b, a
+	ld a, d
+	add a, c
+	ld d, a
+	ld a, l
+	call PushOamSprite
+	pop de
+	pop bc
+	; 4: (cx + r, cy + r)
+	ld a, b
+	add a, c
+	ld b, a
+	ld a, d
+	add a, c
+	ld d, a
+	ld a, l
+	call PushOamSprite
+
+	pop de
+	pop bc
 	ret
 
 ; =============================================================================
@@ -1311,12 +1453,19 @@ SpawnSwordBeamBanked:
 	ld [hl], c
 	dec hl
 	ld [hl], 36 ; ACT_TIMER
+	ld a, [wActiveBuffs]
+	bit BUFF_FIRE, a
+	ld a, SFX_FIRE
+	jr nz, .beamSfxOk
 	ld a, SFX_BEAM
+.beamSfxOk:
 	jp PlaySfx
 
 ; =============================================================================
 ; UpdateActors: AI, Combat, Pickups, Doors, NPCs
 ; =============================================================================
+include "palace_hazards.inc"
+
 UpdateActorsBanked:
 	call RefreshSwordHitbox
 
@@ -1371,7 +1520,16 @@ UpdateActorsBanked:
 	jr nz, .bossActiveOk
 	ld a, [wBossHasArena]
 	and a
+	jr z, .bossActiveOk
+	; Barba uses ACT_ANIM as its dive clock. Start the first rise
+	; when the arena locks, independent of time spent outside.
+	ld a, b
+	cp ENT_BARBA
 	jp nz, .next
+	ld de, ACT_ANIM
+	call GetCurPtrPlusDE
+	ld [hl], 0
+	jp .next
 .bossActiveOk:
 	ld a, b
 .notBossPre:
@@ -1434,16 +1592,25 @@ UpdateActorsBanked:
 	jp z, .doBubbleGen
 	cp ENT_ROCK_GEN
 	jp z, .doRockGen
+	cp ENT_MOBLIN_GEN
+	jp z, .doMoblinGen
+	cp ENT_ACHE_GEN
+	jp z, .doAcheGen
+	cp ENT_ORB_SHOOTER
+	jr c, .regularActor
+	call UpdatePalaceHazard
+	jp .next
+.regularActor:
 	cp ENT_BAGOBAGO
 	jr c, .chkOrigTail
 	cp ENT_LIZALFOS + 1
-	jr c, .doBattleEnemy
+	jp c, .doBattleEnemy
 	jp .next
 .chkOrigTail:
 	cp ENT_HEART_CONT
 	jp nc, .doPickup
 	cp ENT_MOBLIN
-	jr nc, .doBattleEnemy
+	jp nc, .doBattleEnemy
 	; Otherwise collectible item (Key/Jar/PBag/Fairy/Crystal/Candle)
 	jp .doPickup
 
@@ -1506,6 +1673,50 @@ UpdateActorsBanked:
 	ld [hl], 90
 	jp .next
 
+.doMoblinGen:
+	call DecCurActorTimer
+	call ReadCurActorTimer
+	and a
+	jp nz, .next
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	ld [hl], 128 ; NES Bank 1 $9B33: AND #$7F (128-frame spawn cadence)
+	call CountActiveBattleEnemiesA
+	cp 4
+	jp nc, .next
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	call PickOffscreenSpawnXForParamA
+	push de
+	call FindFloorYAtPixelDE
+	pop de
+	ld a, ENT_MOBLIN
+	ld c, 3 ; Weak Orange Moblin (NES $22: 2 HP, 0 XP)
+	call SpawnGenEnemyAtDE
+	jp .next
+
+.doAcheGen:
+	call DecCurActorTimer
+	call ReadCurActorTimer
+	and a
+	jp nz, .next
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	ld [hl], 128 ; NES Bank 1 $9B33: AND #$7F (128-frame spawn cadence)
+	call CountActiveBattleEnemiesA
+	cp 4
+	jp nc, .next
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	call PickOffscreenSpawnXForParamA
+	ld b, 48
+	ld a, ENT_ACHE
+	ld c, 0 ; Moby / Red Ache
+	call SpawnGenEnemyAtDE
+	jp .next
+
 .doBattleEnemy:
 	call UpdateBattleEnemyBanked
 	ld de, ACT_TYPE
@@ -1521,10 +1732,51 @@ UpdateActorsBanked:
 	jp .combatEnemy
 
 .doDeathPoof:
+	ld de, ACT_STATE
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	and a
+	jr nz, .doXpFloat
 	ld de, ACT_TIMER
 	call GetCurPtrPlusDE
 	dec [hl]
 	jp nz, .next
+	; Poof finished: transition to floating XP number if XP > 0
+	ld de, ACT_XSUB
+	call GetCurPtrPlusDE
+	ld a, [hli]
+	or [hl]
+	jr nz, .startXpFloat
+	call KillCurActorSilent
+	jp .next
+.startXpFloat:
+	ld de, ACT_STATE
+	call GetCurPtrPlusDE
+	ld [hl], 1
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	ld [hl], 28
+	jp .next
+
+.doXpFloat:
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	dec [hl]
+	ld a, [hl]
+	jr z, .xpFloatDone
+	and 1
+	jp nz, .next
+	ld de, ACT_Y
+	call GetCurPtrPlusDE
+	dec [hl]
+	jp .next
+.xpFloatDone:
+	ld de, ACT_XSUB
+	call GetCurPtrPlusDE
+	ld e, [hl]
+	inc hl
+	ld d, [hl]
+	call AddXp
 	call KillCurActorSilent
 	jp .next
 
@@ -1847,13 +2099,41 @@ UpdateActorsBanked:
 	call CheckEnemyHitsLink
 	jp .next
 
-; --- Palace 2 Boss: Helmethead (leaps + fires magic bolts) ---
+; --- Palace 2 Boss: Helmethead (detaches floating heads at HP thresholds + leaps/shoots) ---
 .doHelmethead:
 	call UpdateActorGravityFloor
 	call FaceActorTowardLink
 	call ReadCurActorAnim
 	and 1
 	call z, MoveActorTowardLinkSlow
+	; Detach floating head hazard at HP <= 32 and HP <= 16
+	ld de, ACT_HP
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	cp 33
+	jr nc, .hmTimer
+	ld de, ACT_STATE
+	call GetCurPtrPlusDE
+	bit 0, [hl]
+	jr nz, .hmChk2
+	set 0, [hl]
+	ld c, 5
+	call SpawnEnemyBoltWithParam
+	jr .hmTimer
+.hmChk2:
+	ld de, ACT_HP
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	cp 17
+	jr nc, .hmTimer
+	ld de, ACT_STATE
+	call GetCurPtrPlusDE
+	bit 1, [hl]
+	jr nz, .hmTimer
+	set 1, [hl]
+	ld c, 5
+	call SpawnEnemyBoltWithParam
+.hmTimer:
 	call ReadCurActorTimer
 	and a
 	jr nz, .hmDec
@@ -1870,28 +2150,52 @@ UpdateActorsBanked:
 	call DecCurActorTimer
 	jp .hhCombat
 
-; --- Palace 3 Boss: Rebonack (fast horizontal charge -> melee duel) ---
+; --- Palace 3 & 6 Boss: Rebonack (mounted Iron Horse charge -> dismounted knight duel) ---
 .doRebonack:
 	call UpdateActorGravityFloor
-	call ReadCurActorAnim
-	ld b, a
 	ld de, ACT_HP
 	call GetCurPtrPlusDE
 	ld a, [hl]
-	cp 15
+	cp 16
 	jr c, .rebDuel
-	; Mounted charge phase
+	; Mounted charge phase: patrol back and forth across arena
 	call StepActorFacingX_2px
-	ld a, b
+	ld de, ACT_XLO
+	call GetCurPtrPlusDE
+	ld a, [hli]
+	ld e, a
+	ld d, [hl]
+	ld a, d
+	cp 1
+	jr nz, .rebChkRight
+	ld a, e
+	cp 16
+	jr nc, .rebChkRight
+	ld de, ACT_FACING
+	call GetCurPtrPlusDE
+	ld [hl], 0 ; turn right
+	jr .rebShoot
+.rebChkRight:
+	ld a, d
+	cp 2
+	jr c, .rebShoot
+	ld a, e
+	cp 32
+	jr c, .rebShoot
+	ld de, ACT_FACING
+	call GetCurPtrPlusDE
+	ld [hl], 1 ; turn left
+.rebShoot:
+	call ReadCurActorAnim
 	and $3F
 	jp nz, .hhCombat
 	call FaceActorTowardLink
-	ld c, 1
+	ld c, 0
 	call SpawnEnemyBoltWithParam
 	jp .hhCombat
 .rebDuel:
 	call FaceActorTowardLink
-	ld a, b
+	call ReadCurActorAnim
 	and 1
 	call z, MoveActorTowardLinkSlow
 	call ReadCurActorTimer
@@ -1903,40 +2207,49 @@ UpdateActorsBanked:
 	ld de, ACT_VY
 	call GetCurPtrPlusDE
 	ld [hl], -3
+	ld c, 0
+	call SpawnEnemyBoltWithParam
 	jp .hhCombat
 .rebDec:
 	call DecCurActorTimer
 	jp .hhCombat
 
-; --- Palace 4 Boss: Carock (teleports & shoots bolts; reflect with REFLECT!) ---
+; --- Palace 4 Boss: Carock (teleports in arena & shoots bolts; damaged ONLY by REFLECT!) ---
 .doCarock:
-	call FaceActorTowardLink
 	call ReadCurActorTimer
 	and a
 	jr nz, .carDec
 	ld de, ACT_TIMER
 	call GetCurPtrPlusDE
-	ld [hl], 64
-	; Teleport across arena (alternate around LinkX +- 80px)
+	ld [hl], 60
+	; Teleport within arena [288..520] away from Link
 	ld a, [wLinkX]
-	add 72
+	xor $70
+	and $7F
+	add a, 32
 	ld e, a
 	ld a, [wLinkX + 1]
-	adc 0
-	cp 3
-	jr c, .carXOk
-	ld e, 160
-	xor a
-.carXOk:
-	ld d, a
+	cp 1
+	ld d, 1
+	jr nz, .carPosOk
+	ld a, [wLinkX]
+	cp 128
+	jr nc, .carPosOk
+	ld d, 1
+	ld a, e
+	add a, 128
+	ld e, a
+	jr nc, .carPosOk
+	inc d
+.carPosOk:
+	push de
 	ld de, ACT_XLO
 	call GetCurPtrPlusDE
-	ld a, [wLinkX]
-	xor $60
-	ld [hli], a
-	ld a, [hl]
-	and 3
-	ld [hl], a
+	pop de
+	ld [hl], e
+	inc hl
+	ld [hl], d
+	call FaceActorTowardLink ; aim from the new position
 	ld c, 0
 	call SpawnEnemyBoltWithParam
 	jp .hhCombat
@@ -1964,34 +2277,58 @@ UpdateActorsBanked:
 	call DecCurActorTimer
 	jp .hhCombat
 
-; --- Palace 6 Boss: Barba (rises from lava & breathes fireballs) ---
+; --- Palace 6 Boss: Barba (submerges into lava & emerges at new X to breathe fireballs) ---
 .doBarba:
-	call FaceActorTowardLink
+	; One pixel per update. Each half-cycle must cover the 44px rise
+	; or descent before holding at the top or under the lava.
 	call ReadCurActorAnim
+	and $7F
 	ld b, a
-	and 1
-	jr nz, .barbaTimer
 	ld de, ACT_Y
 	call GetCurPtrPlusDE
-	bit 4, b
-	jr nz, .barbaDown
 	ld a, [hl]
-	cp 76
+	bit 6, b
+	jr nz, .barbaDown
+	cp 85
 	jr c, .barbaTimer
 	dec [hl]
 	jr .barbaTimer
 .barbaDown:
-	ld a, [hl]
-	cp 116
-	jr nc, .barbaTimer
+	cp 128
+	jr nc, .barbaSubmerged
 	inc [hl]
+	ld a, [hl]
+	cp 128
+	jr c, .barbaTimer
+.barbaSubmerged:
+	; Relocate once per dive. All three pits are on page 1.
+	ld a, b
+	cp 112
+	jp nz, .next
+	ld de, ACT_XLO
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	cp LOW(304)
+	jr z, .barbaMiddle
+	cp LOW(384)
+	ld a, LOW(464)
+	jr z, .barbaSetX
+	ld a, LOW(304)
+	jr .barbaSetX
+.barbaMiddle:
+	ld a, LOW(384)
+.barbaSetX:
+	ld [hli], a
+	ld [hl], HIGH(304)
+	jp .next
 .barbaTimer:
+	call FaceActorTowardLink
 	call ReadCurActorTimer
 	and a
 	jr nz, .barbaDec
 	ld de, ACT_TIMER
 	call GetCurPtrPlusDE
-	ld [hl], 48
+	ld [hl], 40
 	ld c, 5
 	call SpawnEnemyBoltWithParam
 	jp .hhCombat
@@ -2077,22 +2414,29 @@ UpdateActorsBanked:
 	call DecCurActorTimer
 	jp .hhCombat
 
-; --- Great Palace Final Boss: Dark Link ---
+; --- Great Palace Final Boss: Dark Link (true sword-duel AI) ---
 .doDarkLink:
 	call UpdateActorGravityFloor
 	call FaceActorTowardLink
-	call StepActorFacingX_1px
+	call ReadCurActorAnim
+	and 1
+	call z, StepActorFacingX_1px
 	call ReadCurActorTimer
 	and a
 	jr nz, .dlDec
 	ld de, ACT_TIMER
 	call GetCurPtrPlusDE
-	ld [hl], 28
+	ld [hl], 24
+	; Jump reactively when Link crouches/stabs, else lunge forward
+	ld a, [wLinkState]
+	cp LSTATE_CROUCH_STAB
+	jr nz, .dlLunge
 	ld de, ACT_VY
 	call GetCurPtrPlusDE
-	ld [hl], -3
-	ld c, 1
-	call SpawnEnemyBoltWithParam
+	ld [hl], -4
+	jp .hhCombat
+.dlLunge:
+	call StepActorFacingX_2px
 	jp .hhCombat
 .dlDec:
 	call DecCurActorTimer
@@ -2209,7 +2553,7 @@ UpdateActorsBanked:
 	ld a, d
 	or e
 	call nz, AddXp
-	ld a, SFX_PICKUP
+	ld a, SFX_DROP
 	call PlaySfx
 	ld a, [wCurPalace]
 	cp 6
@@ -2222,11 +2566,30 @@ UpdateActorsBanked:
 	ld [wBossFightState], a
 	ld [wBossHasArena], a
 	pop af
+	cp ENT_THUNDERBIRD
+	jr z, .clearBossActor
+	cp ENT_REBONACK
+	jr nz, .notP6Mini
+	ld a, [wCurPalace]
+	cp 5
+	jr nz, .notP6Mini
+	ld a, [wCurrentRoom]
+	cp 22
+	jr nz, .clearBossActor
+	ld a, ENT_REBONACK
+.notP6Mini:
 	cp ENT_DARK_LINK
 	ld b, ENT_CRYSTAL
 	jr z, .setDropType
 	ld b, ENT_KEY
+	jr .setDropType
+.clearBossActor:
+	ld b, ENT_NONE
 .setDropType:
+	; The ending pickup must not inherit the dying boss state ($80).
+	ld de, ACT_STATE
+	call GetCurPtrPlusDE
+	ld [hl], 0
 	ld de, ACT_TYPE
 	call GetCurPtrPlusDE
 	ld [hl], b
@@ -2447,11 +2810,12 @@ UpdateActorsBanked:
 .unlockDoorFree:
 	ld a, SFX_KEY_UNLOCK
 	call PlaySfx
-	; Persist unlocked door bit for this Palace room
-	ld a, [wCurrentRoom]
-	and 7
-	call BitMaskA
-	ld b, a
+	; Read the same world X used at spawn, after audio has finished.
+	ld de, ACT_XLO
+	call GetCurPtrPlusDE
+	ld a, [hli]
+	ld d, [hl]
+	ld e, a
 	call GetPalaceDoorFlagHL
 	ld a, [hl]
 	or b
@@ -2911,10 +3275,6 @@ UpdateActorsBanked:
 	ld a, [wKeys]
 	inc a
 	ld [wKeys], a
-	ld a, [wCurrentRoom]
-	and 7
-	call BitMaskA
-	ld b, a
 	call GetPalaceItemFlagHL
 	ld a, [hl]
 	or b
@@ -2939,10 +3299,9 @@ UpdateActorsBanked:
 
 .pickPbag:
 	call ResolvePbagBanked
-	call AddXp
+	call SetupXpPopupOnly
 	ld a, SFX_PICKUP
 	call PlaySfx
-	call KillCurActorSilent
 	jp .next
 
 .pickFairy:
@@ -3680,6 +4039,12 @@ CheckSwordHitsActor:
 	jr .blocked
 
 .applyDmg:
+	ld de, ACT_TYPE
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	cp ENT_DARK_LINK
+	ld b, 1 ; 5:$9AD3 decrements the counter once per contact
+	jp z, DamageCurActorByB
 	call GetAttackPower
 	ld b, a
 	jp DamageCurActorByB
@@ -3698,23 +4063,35 @@ CheckBeamHitsEnemies:
 	ld b, MAX_ACTORS
 .bLoop:
 	push bc
+	push de
 	push hl
 	ld a, [hl]
+	cp ENT_BUBBLE_GEN
+	jp nc, .bNext
+	cp ENT_SWORD_MASTER
+	jp z, .bNext
+	cp ENT_HELMETHEAD
+	jr nc, .bFlashChk
+	cp ENT_DEATH_POOF
+	jp nc, .bNext
 	cp ENT_LOWDER
 	jr nc, .bFlashChk
 	cp ENT_BOT
 	jp c, .bNext
 	cp ENT_BUBBLE
 	jp c, .bFlashChk
-	cp ENT_HELMETHEAD
-	jp c, .bNext
-	cp ENT_DARK_LINK + 1
-	jp nc, .bNext
+	jp nz, .bNext
+	ld a, [wActiveBuffs]
+	bit BUFF_FIRE, a
+	jr nz, .bFlashChk
+	jp .bNext
 .bFlashChk:
 	; Skip if flashing
 	push hl
+	push bc
 	ld bc, ACT_FLASH
 	add hl, bc
+	pop bc
 	ld a, [hl]
 	pop hl
 	and a
@@ -3756,8 +4133,12 @@ CheckBeamHitsEnemies:
 .absY:
 	cp 26
 	jp nc, .bNo
-	; Hit! Switch to target actor and check shield / weakspot
-	pop hl
+	; Hit! Save beam ACT_PARAM ($80 = reflected bolt) before switching wCurActorPtr
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	pop hl ; restore target actor base
+	push af
 	ld a, [wCurActorPtr]
 	push af
 	ld a, [wCurActorPtr + 1]
@@ -3767,77 +4148,46 @@ CheckBeamHitsEnemies:
 	ld a, h
 	ld [wCurActorPtr + 1], a
 
-	; Check Horsehead weakspot (beam Y <= actY - 14) & Iron Knuckle shields
+	; 4:$94F9/$A9F9 and 5:$94F9 bit 5 blocks Flying Blade and Fire.
+	; Reflected magic is a separate attack against Carock.
 	ld de, ACT_TYPE
 	call GetCurPtrPlusDE
 	ld a, [hl]
-	cp ENT_HORSEHEAD
-	jr z, .bWeakHead
-	cp ENT_HELMETHEAD
-	jr nz, .bChkThunderbird
-.bWeakHead:
-	ld b, 28
-	cp ENT_HORSEHEAD
-	jr nz, .bWeakSubOk
-	ld b, 30
-.bWeakSubOk:
-	ld de, ACT_Y
-	call GetCurPtrPlusDE
-	ld a, [hl]
-	sub b
-	cp c
-	jr nc, .bApplyDmg ; beamY <= actY - 28 -> hits head!
+	cp ENT_CAROCK
+	jr nz, .checkImmunity
+	ld hl, sp + 5 ; saved param above the two stacked pointer halves
+	bit 7, [hl]
+	jr nz, .bApplyDmg
 	jr .bClink
-.bChkThunderbird:
-	cp ENT_THUNDERBIRD
-	jr nz, .bNotBoss
-	ld a, [wThunderCast]
-	and a
-	jr z, .bClink
-	jr .bApplyDmg
-.bNotBoss:
-	cp ENT_KNUCKLE_ORG
+.checkImmunity:
+	call IsPalaceBossA
+	jr c, .bClink
+	cp ENT_STALFOS
 	jr c, .bApplyDmg
 	cp ENT_KNUCKLE_BLU + 1
-	jr nc, .bApplyDmg
-	ld de, ACT_Y
-	call GetCurPtrPlusDE
-	ld a, [hl]
-	sub 12
-	ld b, a ; B = mid/low split Y
-	ld de, ACT_STATE
-	call GetCurPtrPlusDE
-	ld a, [hl]
-	and 1
-	jr nz, .bLowGuard
-	; High guard blocks beamY <= actY - 12
-	ld a, b
-	cp c
-	jr nc, .bClink
-	jr .bApplyDmg
-.bLowGuard:
-	; Low guard blocks beamY > actY - 12
-	ld a, b
-	cp c
 	jr c, .bClink
+	cp ENT_FOKKA
+	jr z, .bClink
+	cp ENT_WIZROBE
+	jr z, .bClink
 .bApplyDmg:
 	call GetAttackPower
 	ld b, a
 	call DamageCurActorByB
 	jr .bFinishHit
 .bClink:
+	; Deflect without granting invulnerability to the following sword hit.
 	ld a, SFX_DEFLECT
 	call PlaySfx
-	ld de, ACT_FLASH
-	call GetCurPtrPlusDE
-	ld [hl], 10
 .bFinishHit:
 	pop af
 	ld [wCurActorPtr + 1], a
 	pop af
 	ld [wCurActorPtr], a
+	pop af ; discard saved beam ACT_PARAM
 	call KillCurActorSilent
 	pop hl
+	pop de
 	pop bc
 	ret
 .bNo:
@@ -3850,6 +4200,7 @@ CheckBeamHitsEnemies:
 	jr nc, .nc
 	inc h
 .nc:
+	pop de
 	pop bc
 	dec b
 	jp nz, .bLoop
@@ -3893,12 +4244,15 @@ CheckBoltHitsLinkShieldOrBody:
 	ld a, [wActiveBuffs]
 	bit BUFF_REFLECT, a
 	jr z, .hitLink
-	; Bounce back as friendly ENT_BEAM!
+	; Bounce back as friendly ENT_BEAM with ACT_PARAM=$80 (reflected)!
 	ld a, SFX_DEFLECT
 	call PlaySfx
 	ld de, ACT_TYPE
 	call GetCurPtrPlusDE
 	ld [hl], ENT_BEAM
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld [hl], $80
 	ld de, ACT_FACING
 	call GetCurPtrPlusDE
 	ld a, [hl]
@@ -3955,6 +4309,7 @@ CheckEnemyHitsLink:
 .dmg16:
 	ld b, 16
 ApplyEnemyHitToLink:
+	call QueueContactXpSteal
 	; Pass knockback direction C = (actorX > linkX) ? 1 : 0
 	push bc
 	ld de, ACT_XLO
@@ -3978,6 +4333,67 @@ ApplyEnemyHitToLink:
 	pop af ; A = damage (from B pushed!)
 	jp DamageLink ; A = damage, C = attacker side
 
+; QueueContactXpSteal: NES bank7_Link_Hit_Routine ($E2EF). When a vulnerable Link is
+; touched by an enemy with attribute bit $10, queue 10 XP to drain, or 20 for raw
+; enemy code 6. Steal bits (checks/ag/AG-E-RULES-REPORT.md): Moa (code 6 = 20 XP
+; outdoors and in GP; code 7 = 10 XP in Palaces 1-6), Ra and Mau (ENT_MOA stand-ins,
+; 10 XP; GP Ra is ENT_MOA param 1), Tinsuit (ENT_WOSU), Bago Bago (every bank) and the
+; weak orange Moblin ($22, ENT_MOBLIN param 3). Preserves BC.
+QueueContactXpSteal:
+	ld a, [wLinkIFrames]
+	and a
+	ret nz
+	push bc
+	ld de, ACT_TYPE
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	ld b, 10
+	cp ENT_WOSU
+	jr z, .steal
+	cp ENT_BAGOBAGO
+	jr z, .steal
+	cp ENT_MOBLIN
+	jr z, .moblin
+	cp ENT_MOA
+	jr nz, .done
+	call .inPalace1to6
+	jr c, .steal
+	; GP: param 1 is Ra (10 XP), param 0 is Moa (20 XP)
+	ld a, [wSceneKind]
+	and a ; SCENE_PALACE1
+	jr nz, .moa20
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	and a
+	jr nz, .steal
+.moa20:
+	ld b, 20
+	jr .steal
+.moblin:
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	cp 3
+	jr nz, .done
+.steal:
+	ld a, b
+	ld [wXpStealPending], a
+.done:
+	pop bc
+	ret
+; Carry set if in Palaces 1-6 (NES bank 4)
+.inPalace1to6:
+	ld a, [wSceneKind]
+	cp SCENE_PALACE1
+	jr nz, .notPalace
+	ld a, [wCurPalace]
+	cp 6
+	ret
+.notPalace:
+	and a
+	ret
+
 DamageCurActorByB:
 	ld de, ACT_HP
 	call GetCurPtrPlusDE
@@ -3997,7 +4413,7 @@ DamageCurActorByB:
 	push af
 .notBossHpUpd:
 	pop af
-	ld a, SFX_HIT
+	ld a, SFX_ENEMY_HIT
 	call PlaySfx
 	ld de, ACT_FLASH
 	call GetCurPtrPlusDE
@@ -4142,7 +4558,13 @@ DamageCurActorByB:
 	call GetBattleEnemyXpROM0
 	jr .giveXp
 .xpBot:
-	ld de, 2
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	and a
+	ld de, 2 ; Blue Bit
+	jr z, .giveXp
+	ld de, 3 ; Red Bot
 	jr .giveXp
 .xp30:
 	ld de, ACT_PARAM
@@ -4165,7 +4587,7 @@ DamageCurActorByB:
 .xp200:
 	ld de, 200
 .giveXp:
-	call AddXp
+	push de
 	; NES 6-kill deterministic small/large enemy drop counters
 	ld de, ACT_TYPE
 	call GetCurPtrPlusDE
@@ -4188,6 +4610,9 @@ DamageCurActorByB:
 	ld [wLargeKillCount], a
 	jr .poof
 .largeDrop:
+	pop de
+	ld a, SFX_DROP
+	call PlaySfx
 	xor a
 	ld [wLargeKillCount], a
 	ld a, [wOamStartIdx]
@@ -4203,6 +4628,9 @@ DamageCurActorByB:
 	ld [wSmallKillCount], a
 	jr .poof
 .smallDrop:
+	pop de
+	ld a, SFX_DROP
+	call PlaySfx
 	xor a
 	ld [wSmallKillCount], a
 	ld a, [wOamStartIdx]
@@ -4211,16 +4639,8 @@ DamageCurActorByB:
 	ld b, 0 ; 50 EXP P-Bag
 	jr .turnPbagParamB
 .poof:
-	ld de, ACT_TYPE
-	call GetCurPtrPlusDE
-	ld [hl], ENT_DEATH_POOF
-	ld de, ACT_TIMER
-	call GetCurPtrPlusDE
-	ld [hl], 12
-	ld de, ACT_FLASH
-	call GetCurPtrPlusDE
-	ld [hl], 0
-	ret
+	pop de
+	jp SetupDeathPoofWithXp
 
 .turnBlueJar:
 	ld de, ACT_TYPE
@@ -4298,10 +4718,43 @@ KillCurActorSilent:
 	ld [hl], a
 	ret
 
+SetupDeathPoofWithXp::
+	ld a, 0 ; ACT_STATE = 0 (poof phase)
+	ld c, 16 ; 16 frames of animated poof
+	jr SetupDeathPoofCommon
+SetupXpPopupOnly::
+	ld a, 1 ; ACT_STATE = 1 (floating XP phase)
+	ld c, 28 ; 28 frames of float
+SetupDeathPoofCommon:
+	push af
+	push bc
+	push de
+	ld de, ACT_TYPE
+	call GetCurPtrPlusDE
+	ld [hl], ENT_DEATH_POOF
+	ld de, ACT_XSUB
+	call GetCurPtrPlusDE
+	pop de
+	ld [hl], e
+	inc hl
+	ld [hl], d
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	pop bc
+	ld [hl], c
+	ld de, ACT_STATE
+	call GetCurPtrPlusDE
+	pop af
+	ld [hl], a
+	ld de, ACT_FLASH
+	call GetCurPtrPlusDE
+	ld [hl], 0
+	ret
+
 SpawnEnemyBoltFromActor:
 	ld c, 0 ; param = 0 (default bolt)
 SpawnEnemyBoltWithParam:
-	push bc
+	; C is the projectile class. GetCurPtrPlusDE leaves it intact.
 	ld de, ACT_XLO
 	call GetCurPtrPlusDE
 	ld e, [hl]
@@ -4311,8 +4764,6 @@ SpawnEnemyBoltWithParam:
 	ld a, [hl]
 	sub 16
 	ld b, a
-	pop af
-	ld c, a ; param
 	ld a, ENT_ENEMY_BOLT
 	call AddActor
 	ld a, h
@@ -4898,6 +5349,38 @@ IsLinkTouchingTalkableNpc::
 	SetRomBank
 	ld a, b
 	and a
+	ret
+
+; Flushes any active ENT_DEATH_POOF XP popups into wPendingXp (called on room/scene exit)
+FlushDeathPoofXp::
+	ld hl, wActors
+	ld b, MAX_ACTORS
+.loop:
+	ld a, [hl]
+	cp ENT_DEATH_POOF
+	jr nz, .next
+	push hl
+	push bc
+	ld de, ACT_XSUB
+	add hl, de
+	ld e, [hl]
+	inc hl
+	ld d, [hl]
+	ld a, d
+	or e
+	jr z, .noXp
+	xor a
+	ld [hld], a
+	ld [hl], a
+	call AddXp
+.noXp:
+	pop bc
+	pop hl
+.next:
+	ld de, ACTOR_STRIDE
+	add hl, de
+	dec b
+	jr nz, .loop
 	ret
 
 SECTION "EnemyRenderBanked", ROMX, BANK[BANK_CODE_AI]
@@ -5610,7 +6093,7 @@ UpdateRauruHealSequenceBanked::
 	push af
 	ld a, 1
 	ld [wHudDirty], a
-	ld a, SFX_PICKUP
+	ld a, SFX_CONFIRM
 	call PlaySfx
 	pop af
 	call TriggerNesMsgA
@@ -5970,6 +6453,14 @@ RenderSingleActor:
 	jp z, .drawBoon
 	cp ENT_LIZALFOS
 	jp z, .drawLizalfos
+	cp ENT_ORB_SHOOTER
+	jp z, DrawPalaceShooter
+	cp ENT_ENERGY_ORB
+	jp z, DrawPalaceOrb
+	cp ENT_FALL_BLOCK
+	jp z, DrawFallingBlock
+	cp ENT_GP_BARRIER
+	jp z, DrawPalaceBarrier
 	ret
 
 ; Draws 16x16 symmetric sprite from single mirrored 8x16 tile A, X=B, Y=D, palFlags=E
@@ -6265,14 +6756,122 @@ RenderSingleActor:
 	jp PushOamSprite
 
 .drawDeathPoof:
-	ld a, [wSceneKind]
-	cp SCENE_BATTLE
-	ld a, $8A
-	jr nz, .poofTileOk
-	ld a, SPR_BATTLE_POOF
-.poofTileOk:
+	push de
+	ld de, ACT_STATE
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	pop de
+	and a
+	jr nz, .drawXpPopup
+	push bc
+	push de
+	ld de, ACT_TIMER
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	and 4
+	ld c, a ; bit 2 = frame toggle
+	pop de
+	pop bc
 	ld e, 0
-	jp Draw16x16Actor
+	ld a, [wSceneKind]
+	cp SCENE_PALACE1
+	jr z, .palPoof
+	cp SCENE_CAVE
+	jr z, .palPoof
+	ld a, c
+	and a
+	jr z, .batNoFlip
+	ld e, OAM_YFLIP
+.batNoFlip:
+	ld a, SPR_BATTLE_POOF
+	jr .poofTileOk
+.palPoof:
+	ld a, c
+	and a
+	ld a, SPR_PALACE_POOF
+	jr z, .poofTileOk
+	ld a, SPR_PALACE_POOF2
+.poofTileOk:
+	call PushOamSprite
+	set 5, e ; OAM_XFLIP
+	push af
+	ld a, b
+	add a, 8
+	ld b, a
+	pop af
+	jp PushOamSprite
+
+.drawXpPopup:
+	push de
+	ld de, ACT_XSUB
+	call GetCurPtrPlusDE
+	ld a, [hli]
+	ld h, [hl]
+	ld l, a
+	pop de
+	; HL = 16-bit XP, B = screen X, D = screen Y
+	ld c, 0 ; non-zero seen flag
+	; Check 1000
+	push de
+	ld de, -1000
+	ld a, h
+	cp HIGH(1000)
+	jr c, .no1000
+	jr nz, .do1000
+	ld a, l
+	cp LOW(1000)
+	jr c, .no1000
+.do1000:
+	add hl, de
+	pop de
+	ld a, SPR_XP_1
+	ld e, 0
+	call PushOamSprite
+	ld a, b
+	add a, 5
+	ld b, a
+	ld c, 1
+	jr .chk100
+.no1000:
+	pop de
+.chk100:
+	push de
+	ld de, 100
+	call DivHlByDeSub
+	pop de
+	and a
+	jr nz, .draw100
+	bit 0, c
+	jr z, .chk10
+.draw100:
+	call MapXpDigitToTile
+	ld e, 0
+	call PushOamSprite
+	ld a, b
+	add a, 5
+	ld b, a
+	ld c, 1
+.chk10:
+	push de
+	ld de, 10
+	call DivHlByDeSub
+	pop de
+	and a
+	jr nz, .draw10
+	bit 0, c
+	jr z, .draw1
+.draw10:
+	call MapXpDigitToTile
+	ld e, 0
+	call PushOamSprite
+	ld a, b
+	add a, 5
+	ld b, a
+.draw1:
+	ld a, l
+	call MapXpDigitToTile
+	ld e, 0
+	jp PushOamSprite
 
 .drawLowder:
 	ld a, [wTmpActPal]
@@ -6339,6 +6938,8 @@ RenderSingleActor:
 .mobPalOk:
 	ld [wTmpActPal], a
 	call ReadCurActorAnim
+	pop de
+	pop bc ; Restore X before assigning the bottom tile to C.
 	and 8
 	jr z, .mobF1
 	ld c, SPR_MOBLIN_F2_BL
@@ -6348,8 +6949,6 @@ RenderSingleActor:
 	ld c, SPR_MOBLIN_F1_BL
 	ld a, SPR_MOBLIN_F1_TL
 .mobDraw:
-	pop de
-	pop bc
 	push bc
 	push de
 	push af
@@ -7125,6 +7724,52 @@ RenderSingleActor:
 	ld a, SPR_HORSEHEAD_MACE2
 	jp Draw16x16Actor
 
+; Counts how many times DE fits into HL (returns count in A, remainder in HL)
+DivHlByDeSub:
+	xor a
+.loop:
+	push af
+	ld a, h
+	cp d
+	jr c, .done
+	jr nz, .sub
+	ld a, l
+	cp e
+	jr c, .done
+.sub:
+	ld a, l
+	sub e
+	ld l, a
+	ld a, h
+	sbc a, d
+	ld h, a
+	pop af
+	inc a
+	jr .loop
+.done:
+	pop af
+	ret
+
+MapXpDigitToTile:
+	cp 10
+	jr c, .ok
+	xor a
+.ok:
+	push hl
+	push de
+	ld e, a
+	ld d, 0
+	ld hl, XpDigitTileTable
+	add hl, de
+	ld a, [hl]
+	pop de
+	pop hl
+	ret
+
+XpDigitTileTable:
+	db SPR_XP_0, SPR_XP_1, SPR_XP_2, SPR_XP_3, SPR_XP_0
+	db SPR_XP_5, SPR_XP_0, SPR_XP_7, SPR_XP_0, SPR_XP_0
+
 ; Generic 16x16 pair (two 8x16 sprites): A = left tile, A+2 = right tile, B = X, D = Y, E = flags
 Draw16x16Actor:
 	; Check facing (0=right->XFLIP, 1=left)
@@ -7271,12 +7916,17 @@ GetBattleEnemyHpBanked::
 .chkParam2Mob:
 	ld a, c
 	cp 2
+	jr nz, .chkParam3Mob
+	ld d, 18
+	ret
+.chkParam3Mob:
+	cp 3
 	ret nz
-	ld d, 24
+	ld d, 2 ; Weak Orange Moblin (NES $22: 1 hit at ATK 1)
 	ret
 
 BattleEnemyHpTable:
-	db 12, 16 ; 0: ENT_MOBLIN (0=Orange 12, 1=Red 16, 2=Blue 24)
+	db  4, 12 ; 0: ENT_MOBLIN (0=Orange 4, 1=Red 12, 2=Blue 18, 3=Weak Orange 2)
 	db  6, 12 ; 1: ENT_OCTOROK (0=Red 6, 1=Blue 12)
 	db  8, 12 ; 2: ENT_DEELER (0=Red 8, 1=Blue 12)
 	db  8,  8 ; 3: ENT_GELDARM
@@ -7310,6 +7960,22 @@ GetBattleEnemyXpBanked::
 .xp0:
 	ld e, [hl]
 	ld d, 0
+	push de
+	ld de, ACT_TYPE
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	cp ENT_MOBLIN
+	jr nz, .xpDone
+	ld de, ACT_PARAM
+	call GetCurPtrPlusDE
+	ld a, [hl]
+	cp 3 ; Weak Orange Moblin (NES $22) gives 0 XP
+	jr nz, .xpDone
+	pop de
+	ld de, 0
+	ret
+.xpDone:
+	pop de
 	ret
 
 BattleEnemyXpTable:
@@ -7380,9 +8046,13 @@ UpdateBattleEnemyBanked::
 	call GetCurPtrPlusDE
 	ld a, [hl]
 	and a
-	ld a, 56 ; Orange Moblin keeps ranged distance
-	jr z, .mobDist
+	jr z, .mobOrg
+	cp 3 ; Weak Orange Moblin uses Orange Moblin ranged spacing
+	jr z, .mobOrg
 	ld a, 24 ; Red/Blue Moblin closes in
+	jr .mobDist
+.mobOrg:
+	ld a, 56 ; Orange Moblin keeps ranged distance
 .mobDist:
 	call PaceOrApproachLinkA
 	call BounceActorAtArenaEdges
@@ -7569,7 +8239,7 @@ UpdateBattleEnemyBanked::
 	ret c
 	ld a, ENT_GELDARM
 	call GetBattleEnemyXpBanked
-	call AddXp
+	push de
 	ld a, [wLargeKillCount]
 	inc a
 	cp 6
@@ -7577,7 +8247,8 @@ UpdateBattleEnemyBanked::
 	xor a
 .geldSaveKill:
 	ld [wLargeKillCount], a
-	jp KillCurActorSilent
+	pop de
+	jp SetupDeathPoofWithXp
 
 .aiMegmat:
 	call UpdateActorGravityFloor
@@ -8339,27 +9010,36 @@ SpawnBattleActorsBanked:
 	jp SpawnBattleRowHL
 
 .combatEnc:
-	; Determine NES-accurate World Region:
-	; 0=North WH (world=0, Y<30), 1=South WH (world=0, Y>=30), 2=Death Mtn (world=1),
-	; 3=North EH (world=2, Y<46), 4=South EH (world=2, Y>=46), 5=Maze Island (world=3)
+	; Determine NES-accurate 4-quadrant region (Bank 7 $CB32 + $CC0F):
+	; 0=NW (WH Y<30, DM Y<45), 1=SW (WH Y>=30, DM Y>=45),
+	; 2=NE (EH Y<46, MI Y<2),   3=SE (EH Y>=46, MI Y>=2)
 	ld a, [wOwWorld]
 	and a
 	jr z, .westHyrule
 	cp 1
-	jr nz, .chkEhMiReg
-	ld b, 2 ; Death Mountain
-	jr .gotRegion
-.chkEhMiReg:
+	jr z, .deathMtn
 	cp 2
-	jr nz, .miReg
+	jr z, .eastHyrule
+	; world 3: Maze Island (NES $CB32[3] = $20 -> row 2)
+	ld a, [wOwEncounterY]
+	cp 2
+	ld b, 2
+	jr c, .gotRegion
+	ld b, 3
+	jr .gotRegion
+.eastHyrule:
 	ld a, [wOwEncounterY]
 	cp 46 ; NES Bank 7 $CB32[2] = $4C (row 46)
-	ld b, 3 ; North East Hyrule
+	ld b, 2 ; North East Hyrule
 	jr c, .gotRegion
-	ld b, 4 ; South East Hyrule
+	ld b, 3 ; South East Hyrule
 	jr .gotRegion
-.miReg:
-	ld b, 5 ; Maze Island
+.deathMtn:
+	ld a, [wOwEncounterY]
+	cp 45 ; NES Bank 7 $CB32[1] = $4B (row 45)
+	ld b, 0
+	jr c, .gotRegion
+	ld b, 1
 	jr .gotRegion
 .westHyrule:
 	ld a, [wOwEncounterY]
@@ -8399,13 +9079,13 @@ SpawnBattleActorsBanked:
 	ld c, 5
 
 .gotTerr:
-	; Index = ((region * 6 + terrainSlot) * 2 + isHard) * 10
+	; Index = ((region * 6 + terrainSlot) * 2 + isHard) * 14
 	ld a, b
 	add a, a
 	add a, b ; region * 3
 	add a, a ; region * 6
-	add a, c ; + terrainSlot (0..35)
-	add a, a ; * 2 (0..70)
+	add a, c ; + terrainSlot (0..23)
+	add a, a ; * 2 (0..46)
 	ld b, a
 	ld a, [wOwEncounterKind]
 	cp OW_ENC_HARD
@@ -8413,15 +9093,18 @@ SpawnBattleActorsBanked:
 	jr nz, .weakRow
 	inc a
 .weakRow:
-	; Multiply A (0..71) by 10 -> HL = A * 10
+	; Multiply A (0..47) by 14 -> HL = A * 14
 	ld l, a
 	ld h, 0
 	add hl, hl ; *2
 	ld d, h
 	ld e, l
 	add hl, hl ; *4
+	push hl
 	add hl, hl ; *8
 	add hl, de ; *10
+	pop de
+	add hl, de ; *14
 	ld de, BattleEncounterTable
 	add hl, de
 
@@ -8430,11 +9113,11 @@ SpawnBattleRowHL:
 	ld [wBattleRowPtr], a
 	ld a, h
 	ld [wBattleRowPtr + 1], a
-	ld a, 100
+	xor a
 	ld [wBattleRespawnTimer], a
-	; Spawn 5 enemies across the 64-metatile (1024px) arena flanking Link at X=504 (off-screen)
+	; Spawn up to 7 enemies across the arena flanking Link (off-screen)
 	ld de, BattleSpawnXTable
-	ld b, 5
+	ld b, 7
 .spawnLoop:
 	push bc ; loop count
 	ld a, [de]
@@ -8463,14 +9146,37 @@ SpawnBattleRowHL:
 	and a
 	jr z, .afterSpawn
 
+	push af
+	push bc
 	call GetBattleSpawnYForTypeA
 	push de ; save spawn X16 for facing check
 	call AddActor
 	pop de  ; DE = spawn X16
+	pop bc  ; C = param
+	pop af  ; A = type
 	ld a, h
 	or l
 	jr z, .afterSpawn
+	push hl
+	ld de, ACT_TYPE
+	add hl, de
+	ld a, [hl]
+	pop hl
+	cp ENT_MOBLIN_GEN
+	jr z, .genTimer
+	cp ENT_ACHE_GEN
+	jr z, .genTimer
+	cp ENT_ROCK_GEN
+	jr z, .genTimer
 	; Face right (0) if spawned left of Link (X < wLinkX), else face left (1)
+	push bc
+	push hl
+	ld de, ACT_XLO
+	add hl, de
+	ld e, [hl]
+	inc hl
+	ld d, [hl]
+	pop hl
 	ld a, [wLinkX + 1]
 	cp d
 	jr c, .faceLeft
@@ -8489,6 +9195,7 @@ SpawnBattleRowHL:
 	add hl, bc
 	ld [hl], a
 	pop hl
+	pop bc
 	; Stagger initial ACT_TIMER from spawn X16 so enemies act asynchronously
 	ld a, e
 	add a, d
@@ -8498,12 +9205,24 @@ SpawnBattleRowHL:
 	ld bc, ACT_TIMER
 	add hl, bc
 	ld [hl], a
+	jr .afterSpawn
+.genTimer:
+	; Stagger left (param 0: 20f) and right (param != 0: 84f) spawners by 64 frames
+	ld a, c
+	and a
+	ld a, 20
+	jr z, .setGenT
+	ld a, 84
+.setGenT:
+	ld bc, ACT_TIMER
+	add hl, bc
+	ld [hl], a
 .afterSpawn:
 	pop hl
 	pop de
 	pop bc
 	dec b
-	jr nz, .spawnLoop
+	jp nz, .spawnLoop
 	ret
 
 ; Input: A = actor type. Output: B = spawn Y pixel. Preserves A, C, D, E, HL.
@@ -8538,138 +9257,100 @@ GetBattleSpawnYForTypeA:
 	ret
 
 BattleSpawnXTable:
-	dw 368, 640, 320, 688, 336
+	dw 368, 640, 320, 688, 272, 736, 352
 
 Spec50BlueAcheX:
 	dw 448, 480, 544 ; NES cols 28, 30, 34
 Spec100EncounterRow:
-	db ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0
+	db ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0, ENT_MEGMAT, 0
 
-; 6 Regions x 6 Terrains x 2 Difficulties (Weak, Hard), each 5 pairs of (ENT_*, param)
-; Verified 1:1 against USA PRG0 NES ROM (Bank 1 & Bank 2 $8409 / $85A1, Bank 7 $CB32).
+; 4 Quadrants x 6 Terrains x 2 Difficulties (Weak, Strong), each 7 pairs of (ENT_*, param)
+; Verified 1:1 against USA PRG0 NES ROM (Bank 1 & Bank 2 $8409 / $85A1, Bank 7 $C53A & $CC0F).
 BattleEncounterTable:
-	; --- Region 0: North-West Hyrule (world=0, Y < 30) ---
-	; Grass (Weak: Red/Blue Bots | Hard: Red Bot + Megmat)
-	db ENT_BOT, 0,         ENT_BOT, 1,         ENT_BOT, 0,         ENT_BOT, 1,         ENT_BOT, 1
-	db ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_NONE, 0
-	; Forest (Weak: Red Moblin + Red Deeler | Hard: Red Moblin + Red/Blue Deeler)
-	db ENT_MOBLIN, 1,      ENT_DEELER, 0,      ENT_DEELER, 0,      ENT_DEELER, 0,      ENT_MOBLIN, 1
-	db ENT_MOBLIN, 1,      ENT_DEELER, 1,      ENT_DEELER, 0,      ENT_DEELER, 1,      ENT_MOBLIN, 1
-	; Desert (Weak: Rock Gen ONLY | Hard: Rock Gen + Geldarm)
-	db ENT_ROCK_GEN, 0,    ENT_NONE, 0,        ENT_ROCK_GEN, 0,    ENT_NONE, 0,        ENT_NONE, 0
-	db ENT_ROCK_GEN, 0,    ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_ROCK_GEN, 0
-	; Swamp (Weak / Hard: Blue + Red Octoroks)
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	; Grave (Weak / Hard: Red Moas)
-	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0
-	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0
-	; Lava (Weak / Hard: Blue + Red Octoroks)
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
+	; --- Region 0: North-West Hyrule & Death Mountain (Bank 1 North) ---
+	; Grass (Area $22 - Weak: 2 Bits + 3 Bots | Strong: 3 Bots + inf Weak Orange Moblins)
+	db ENT_BOT, 0,         ENT_BOT, 1,         ENT_BOT, 0,         ENT_BOT, 1,         ENT_BOT, 1,         ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_MOBLIN_GEN, 0,  ENT_BOT, 1,         ENT_BOT, 1,         ENT_BOT, 1,         ENT_MOBLIN_GEN, 1,  ENT_NONE, 0,        ENT_NONE, 0
+	; Forest (Area $27 - Weak: 3 Red Deelers + inf Weak Orange Moblins | Strong: 2 Strong Orange Moblins + 2 Red Deelers)
+	db ENT_MOBLIN_GEN, 0,  ENT_DEELER, 0,      ENT_DEELER, 0,      ENT_DEELER, 0,      ENT_MOBLIN_GEN, 1,  ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_MOBLIN, 0,      ENT_DEELER, 0,      ENT_MOBLIN, 0,      ENT_DEELER, 0,      ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Desert (Area $1D - Weak: inf Rocks | Strong: inf Rocks + 2 Bits + 3 Geldarms)
+	db ENT_ROCK_GEN, 0,    ENT_NONE, 0,        ENT_ROCK_GEN, 1,    ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_ROCK_GEN, 0,    ENT_BOT, 0,         ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_BOT, 0,         ENT_ROCK_GEN, 1
+	; Swamp (Area $2F - Weak: 1 Blue + 4 Red Octoroks | Strong: inf Moby/Ache + 4 Red + 1 Blue Octorok)
+	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_ACHE_GEN, 0,    ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_ACHE_GEN, 1
+	; Grave (Area $34 - Weak: 6 Red Moas | Strong: 4 Red Moas + 2 Red Dairas)
+	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_NONE, 0
+	db ENT_MOA, 0,         ENT_DAIRA, 1,       ENT_MOA, 0,         ENT_MOA, 0,         ENT_DAIRA, 1,       ENT_MOA, 0,         ENT_NONE, 0
+	; Lava (Area $3B - Weak: 1 Blue + 4 Red Octoroks | Strong: inf Moby/Ache + 4 Red + 1 Blue Octorok)
+	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_ACHE_GEN, 0,    ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_ACHE_GEN, 1
 
-	; --- Region 1: South-West Hyrule (world=0, Y >= 30) ---
-	; Grass (Weak / Hard: Red Bot + Megmat)
-	db ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_NONE, 0
-	db ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_NONE, 0
-	; Forest (Weak / Hard: Red Moblin + Red/Blue Deeler)
-	db ENT_MOBLIN, 1,      ENT_DEELER, 1,      ENT_DEELER, 0,      ENT_DEELER, 1,      ENT_MOBLIN, 1
-	db ENT_MOBLIN, 1,      ENT_DEELER, 1,      ENT_DEELER, 0,      ENT_DEELER, 1,      ENT_MOBLIN, 1
-	; Desert (Weak / Hard: Rock Gen + Geldarm)
-	db ENT_ROCK_GEN, 0,    ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_ROCK_GEN, 0
-	db ENT_ROCK_GEN, 0,    ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_ROCK_GEN, 0
-	; Swamp (Weak / Hard: Blue + Red Octoroks)
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	; Grave (Weak / Hard: Red Moas)
-	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0
-	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0
-	; Lava (Weak / Hard: Blue + Red Octoroks)
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
+	; --- Region 1: South-West Hyrule (Bank 1 South) ---
+	; Grass (Area $23 - Weak: 2 Bits + 2 Megmats | Strong: 1 Megmat + 2 Orange Goriyas)
+	db ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_MEGMAT, 0,      ENT_GORIYA, 0,      ENT_GORIYA, 0,      ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Forest (Area $28 - Weak: 2 Red Moblins + 2 Blue/1 Red Deelers | Strong: inf Moby/Ache + 2 Blue Moblins + 2 Blue Deelers)
+	db ENT_MOBLIN, 1,      ENT_DEELER, 1,      ENT_DEELER, 0,      ENT_DEELER, 1,      ENT_MOBLIN, 1,      ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_ACHE_GEN, 0,    ENT_MOBLIN, 2,      ENT_DEELER, 1,      ENT_DEELER, 1,      ENT_MOBLIN, 2,      ENT_ACHE_GEN, 1,    ENT_NONE, 0
+	; Desert (Area $1E - Weak: inf Rocks + 5 Geldarms | Strong: 2 Lowders + 2 Blue Goriyas)
+	db ENT_ROCK_GEN, 0,    ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_ROCK_GEN, 1
+	db ENT_LOWDER, 0,      ENT_GORIYA, 2,      ENT_GORIYA, 2,      ENT_LOWDER, 0,      ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Swamp (Area $30 - Weak: 1 Blue + 4 Red Octoroks | Strong: inf Moby/Ache + 4 Red + 1 Blue Octorok)
+	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_ACHE_GEN, 0,    ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_ACHE_GEN, 1
+	; Grave (Area $35 - Weak: 6 Red Moas | Strong: 4 Red Moas + 2 Red Dairas)
+	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_NONE, 0
+	db ENT_MOA, 0,         ENT_DAIRA, 1,       ENT_MOA, 0,         ENT_MOA, 0,         ENT_DAIRA, 1,       ENT_MOA, 0,         ENT_NONE, 0
+	; Lava (Area $3C - Weak: 1 Blue + 4 Red Octoroks | Strong: inf Moby/Ache + 4 Red + 1 Blue Octorok)
+	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_ACHE_GEN, 0,    ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_ACHE_GEN, 1
 
-	; --- Region 2: Death Mountain (world=1) ---
-	; Grass (Weak / Hard: Red Bot + Megmat)
-	db ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_NONE, 0
-	db ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_BOT, 0,         ENT_MEGMAT, 0,      ENT_NONE, 0
-	; Forest (Weak / Hard: Red Moblin + Red/Blue Deeler)
-	db ENT_MOBLIN, 1,      ENT_DEELER, 1,      ENT_DEELER, 0,      ENT_DEELER, 1,      ENT_MOBLIN, 1
-	db ENT_MOBLIN, 1,      ENT_DEELER, 1,      ENT_DEELER, 0,      ENT_DEELER, 1,      ENT_MOBLIN, 1
-	; Desert (Weak / Hard: Rock Gen + Geldarm)
-	db ENT_ROCK_GEN, 0,    ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_ROCK_GEN, 0
-	db ENT_ROCK_GEN, 0,    ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_GELDARM, 0,     ENT_ROCK_GEN, 0
-	; Swamp (Weak / Hard: Blue + Red Octoroks)
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	; Grave (Weak / Hard: Red Moas)
-	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0
-	db ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0,         ENT_MOA, 0
-	; Lava (Weak / Hard: Blue + Red Octoroks)
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
-	db ENT_OCTOROK, 1,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0,     ENT_OCTOROK, 0
+	; --- Region 2: North-East Hyrule (Bank 2 North) ---
+	; Grass (Area $22 - Weak: 3 Tektites | Strong: 2 Tektites + 1 Boon)
+	db ENT_TEKTITE, 0,     ENT_TEKTITE, 0,     ENT_TEKTITE, 0,     ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_TEKTITE, 0,     ENT_BOON, 0,        ENT_TEKTITE, 0,     ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Forest (Area $27 - Weak: 6 Girobokkus | Strong: 3 Girobokkus + 4 Red/Blue Deelers)
+	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_NONE, 0
+	db ENT_DEELER, 1,      ENT_GIROBOKKU, 0,   ENT_DEELER, 0,      ENT_GIROBOKKU, 0,   ENT_DEELER, 1,      ENT_GIROBOKKU, 0,   ENT_DEELER, 0
+	; Desert (Area $1D - Weak: 5 Leevers + 2 Blue Octoroks | Strong: 5 Leevers + 1 Zora)
+	db ENT_LEEVER, 0,      ENT_OCTOROK, 1,     ENT_LEEVER, 0,      ENT_LEEVER, 0,      ENT_OCTOROK, 1,     ENT_LEEVER, 0,      ENT_LEEVER, 0
+	db ENT_LEEVER, 0,      ENT_LEEVER, 0,      ENT_ZORA, 0,        ENT_LEEVER, 0,      ENT_LEEVER, 0,      ENT_LEEVER, 0,      ENT_NONE, 0
+	; Swamp (Area $2F - Weak: 6 Girobokkus + 1 Boon | Strong: 3 Blue Octoroks + 1 Boon)
+	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
+	db ENT_OCTOROK, 1,     ENT_BOON, 0,        ENT_OCTOROK, 1,     ENT_OCTOROK, 1,     ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Grave (Area $34 - Weak: 6 Blue Moas | Strong: 2 Blue Lizalfos + 4 Blue Moas)
+	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_NONE, 0
+	db ENT_LIZALFOS, 2,    ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_LIZALFOS, 2,    ENT_NONE, 0
+	; Lava (Area $3B - Weak: 4 Blue Moas + 2 Girobokkus | Strong: 2 Blue Lizalfos + 4 Blue Moas)
+	db ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1,         ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1,         ENT_NONE, 0
+	db ENT_LIZALFOS, 2,    ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_LIZALFOS, 2,    ENT_MOA, 1,         ENT_NONE, 0
 
-	; --- Region 3: North-East Hyrule (world=2, Y < 46) ---
-	; Grass (Weak: Tektites | Hard: Tektites + Red Bots)
-	db ENT_TEKTITE, 0,     ENT_TEKTITE, 0,     ENT_TEKTITE, 0,     ENT_NONE, 0,        ENT_NONE, 0
-	db ENT_TEKTITE, 0,     ENT_BOT, 0,         ENT_BOT, 0,         ENT_TEKTITE, 0,     ENT_TEKTITE, 0
-	; Forest (Weak: Girobokkus | Hard: Red Lizalfos + Red Deelers)
-	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
-	db ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_NONE, 0
-	; Desert (Weak: Leevers + Blue Octoroks | Hard: Aru-Lowders)
-	db ENT_LEEVER, 0,      ENT_OCTOROK, 1,     ENT_LEEVER, 0,      ENT_OCTOROK, 1,     ENT_LEEVER, 0
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-	; Swamp (Weak / Hard: Girobokkus + Boon)
-	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
-	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
-	; Grave (Weak / Hard: Blue Moas)
-	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1
-	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1
-	; Lava (Weak: Blue Moas + Girobokkus | Hard: Aru-Lowders)
-	db ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-
-	; --- Region 4: South-East Hyrule (world=2, Y >= 46) ---
-	; Grass (Weak / Hard: Tektites + Red Bots)
-	db ENT_TEKTITE, 0,     ENT_BOT, 0,         ENT_BOT, 0,         ENT_TEKTITE, 0,     ENT_TEKTITE, 0
-	db ENT_TEKTITE, 0,     ENT_BOT, 0,         ENT_BOT, 0,         ENT_TEKTITE, 0,     ENT_TEKTITE, 0
-	; Forest (Weak / Hard: Red Lizalfos + Red Deelers)
-	db ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_NONE, 0
-	db ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_NONE, 0
-	; Desert (Weak / Hard: Aru-Lowders)
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-	; Swamp (Weak / Hard: Girobokkus + Boon)
-	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
-	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
-	; Grave (Weak / Hard: Blue Moas)
-	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1
-	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1
-	; Lava (Weak: Blue Moas + Girobokkus | Hard: Aru-Lowders)
-	db ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-
-	; --- Region 5: Maze Island (world=3) ---
-	; Grass (Weak / Hard: Tektites + Red Bots)
-	db ENT_TEKTITE, 0,     ENT_BOT, 0,         ENT_BOT, 0,         ENT_TEKTITE, 0,     ENT_TEKTITE, 0
-	db ENT_TEKTITE, 0,     ENT_BOT, 0,         ENT_BOT, 0,         ENT_TEKTITE, 0,     ENT_TEKTITE, 0
-	; Forest (Weak / Hard: Red Lizalfos + Red Deelers)
-	db ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_NONE, 0
-	db ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_NONE, 0
-	; Desert (Weak / Hard: Aru-Lowders)
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-	; Swamp (Weak / Hard: Girobokkus + Boon)
-	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
-	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
-	; Grave (Weak / Hard: Blue Moas)
-	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1
-	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1
-	; Lava (Weak / Hard: Aru-Lowders)
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
-	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; --- Region 3: South-East Hyrule & Maze Island (Bank 2 South) ---
+	; Grass (Area $23 - Weak: 3 Tektites + 3 Bits | Strong: 3 Tektites + 1 Zora)
+	db ENT_TEKTITE, 0,     ENT_BOT, 0,         ENT_BOT, 0,         ENT_TEKTITE, 0,     ENT_BOT, 0,         ENT_TEKTITE, 0,     ENT_NONE, 0
+	db ENT_TEKTITE, 0,     ENT_ZORA, 0,        ENT_TEKTITE, 0,     ENT_TEKTITE, 0,     ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Forest (Area $28 - Weak: 2 Orange Lizalfos + 2 Red Deelers | Strong: 2 Red Lizalfos + 2 Blue Deelers)
+	db ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_LIZALFOS, 0,    ENT_DEELER, 0,      ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_LIZALFOS, 1,    ENT_DEELER, 1,      ENT_DEELER, 1,      ENT_LIZALFOS, 1,    ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Desert (Area $1E - Weak: 2 Aru-Lowders | Strong: 2 Aru-Lowders + 3 Leevers)
+	db ENT_ARULOWDER, 0,   ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	db ENT_LEEVER, 0,      ENT_ARULOWDER, 0,   ENT_LEEVER, 0,      ENT_LEEVER, 0,      ENT_ARULOWDER, 0,   ENT_NONE, 0,        ENT_NONE, 0
+	; Swamp (Area $30 - Weak: 6 Girobokkus + 1 Boon | Strong: 3 Blue Octoroks + 1 Boon)
+	db ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_BOON, 0,        ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0,   ENT_GIROBOKKU, 0
+	db ENT_OCTOROK, 1,     ENT_BOON, 0,        ENT_OCTOROK, 1,     ENT_OCTOROK, 1,     ENT_NONE, 0,        ENT_NONE, 0,        ENT_NONE, 0
+	; Grave (Area $35 - Weak: 6 Blue Moas | Strong: 2 Blue Lizalfos + 4 Blue Moas)
+	db ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_NONE, 0
+	db ENT_LIZALFOS, 2,    ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_LIZALFOS, 2,    ENT_NONE, 0
+	; Lava (Area $3C - Weak: 4 Blue Moas + 2 Girobokkus | Strong: 2 Blue Lizalfos + 4 Blue Moas)
+	db ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1,         ENT_MOA, 1,         ENT_GIROBOKKU, 0,   ENT_MOA, 1,         ENT_NONE, 0
+	db ENT_LIZALFOS, 2,    ENT_MOA, 1,         ENT_MOA, 1,         ENT_MOA, 1,         ENT_LIZALFOS, 2,    ENT_MOA, 1,         ENT_NONE, 0
 
 ; =============================================================================
-; Periodic Off-Screen Despawn & Respawn (BANK_BATTLE, Zelda 2 style)
+; Off-Screen Despawn Cleanup & Generator Helpers (BANK_CODE_AI, NES Zelda II)
+; Killed finite enemies do NOT respawn; infinite spawners (ENT_MOBLIN_GEN,
+; ENT_ACHE_GEN, ENT_ROCK_GEN) drive continuous spawns every 128 frames.
 ; =============================================================================
 UpdateBattleRespawnBanked::
 	ld a, [wCurAreaIsRnd]
@@ -8681,24 +9362,32 @@ UpdateBattleRespawnBanked::
 	cp OW_ENC_SPEC_50
 	ret z
 
-	; 1. Count active combat enemies and despawn mobile ones > 200px off-screen
+	; Despawn generator-spawned mobile enemies (Weak Orange Moblin param 3, Red Ache param 0) > 200px off-screen
 	ld hl, wActors
 	ld b, MAX_ACTORS
-	ld c, 0 ; active combat enemy count
 .scanLoop:
 	ld a, [hl] ; ACT_TYPE
+	cp ENT_MOBLIN
+	jr z, .chkMobWeak
+	cp ENT_ACHE
+	jr nz, .scanNext
+	push hl
+	ld de, ACT_PARAM
+	add hl, de
+	ld a, [hl]
+	pop hl
 	and a
-	jr z, .scanNext
-	cp ENT_BOT
-	jr z, .isMobile
-	cp ENT_LOWDER
-	jr c, .scanNext
-	cp ENT_DEELER
-	jr z, .isStaticEnemy
-	cp ENT_GELDARM
-	jr z, .isStaticEnemy
-.isMobile:
-	; Check |ActorX - wLinkX| > 200
+	jr nz, .scanNext
+	jr .chkDespawnDist
+.chkMobWeak:
+	push hl
+	ld de, ACT_PARAM
+	add hl, de
+	ld a, [hl]
+	pop hl
+	cp 3
+	jr nz, .scanNext
+.chkDespawnDist:
 	push hl
 	inc hl ; ACT_XLO
 	ld e, [hl]
@@ -8722,12 +9411,9 @@ UpdateBattleRespawnBanked::
 	jr nz, .despawn
 	ld a, e
 	cp 200
-	jr c, .isStaticEnemy
+	jr c, .scanNext
 .despawn:
 	ld [hl], ENT_NONE
-	jr .scanNext
-.isStaticEnemy:
-	inc c
 .scanNext:
 	ld a, l
 	add ACTOR_STRIDE
@@ -8737,54 +9423,44 @@ UpdateBattleRespawnBanked::
 .scanNc:
 	dec b
 	jr nz, .scanLoop
-
-	; 2. Periodic respawn every ~110 frames when < 4 active enemies
-	ld a, [wBattleRespawnTimer]
-	and a
-	jr z, .tryRespawn
-	dec a
-	ld [wBattleRespawnTimer], a
 	ret
 
-.tryRespawn:
-	ld a, 110
-	ld [wBattleRespawnTimer], a
-	ld a, c
-	cp 4
-	ret nc
-
-	ld a, [wBattleRowPtr]
-	ld l, a
-	ld a, [wBattleRowPtr + 1]
-	ld h, a
-	or l
-	ret z
-
-	; Pick random slot 0..4 from BattleRowPtr
-	ldh a, [rDIV]
-	ld b, a
-	ld a, [wOamStartIdx]
-	xor b
-.mod5:
-	cp 5
-	jr c, .gotSlot
-	sub 5
-	jr .mod5
-.gotSlot:
-	add a, a ; * 2 bytes per (type, param)
-	ld e, a
-	ld d, 0
-	add hl, de
-	ld a, [hli] ; A = type
-	ld c, [hl]  ; C = param
+; Output: A = active combat enemy count in wActors (excluding generators, drops, projectiles)
+CountActiveBattleEnemiesA:
+	ld hl, wActors
+	ld b, MAX_ACTORS
+	ld c, 0
+.cntLoop:
+	ld a, [hl]
 	and a
-	ret z
-	push af
-	push bc
+	jr z, .cntNext
+	cp ENT_BOT
+	jr z, .cntInc
+	cp ENT_LOWDER
+	jr c, .cntNext
+	cp ENT_DEATH_POOF
+	jr c, .cntInc
+	cp ENT_KEY_ITEM + 1
+	jr c, .cntNext
+	cp ENT_BUBBLE_GEN
+	jr nc, .cntNext
+.cntInc:
+	inc c
+.cntNext:
+	ld a, l
+	add ACTOR_STRIDE
+	ld l, a
+	jr nc, .cntNc
+	inc h
+.cntNc:
+	dec b
+	jr nz, .cntLoop
+	ld a, c
+	ret
 
-	; Choose off-screen X: coin flip between left (wCamX - 20) and right (wCamX + 168)
-	ldh a, [rDIV]
-	bit 0, a
+; Input: A = 0 (prefer left edge) or !=0 (prefer right edge) -> Output: DE = off-screen spawn X16
+PickOffscreenSpawnXForParamA:
+	and a
 	jr nz, .tryRight
 .tryLeft:
 	ld a, [wCamX + 1]
@@ -8795,12 +9471,12 @@ UpdateBattleRespawnBanked::
 	jr c, .doRight
 .doLeft:
 	ld a, [wCamX]
-	sub 20
+	sub 16
 	ld e, a
 	ld a, [wCamX + 1]
 	sbc 0
 	ld d, a
-	jr .gotSpawnX
+	ret
 .tryRight:
 	ld a, [wCamX]
 	add a, 168
@@ -8808,7 +9484,6 @@ UpdateBattleRespawnBanked::
 	ld a, [wCamX + 1]
 	adc 0
 	ld d, a
-	; Check if DE < wRoomWidthPx - 24
 	ld a, [wRoomWidthPx]
 	sub 24
 	ld l, a
@@ -8816,11 +9491,11 @@ UpdateBattleRespawnBanked::
 	sbc 0
 	cp d
 	jr c, .doLeft
-	jr nz, .gotSpawnX
+	ret nz
 	ld a, e
 	cp l
 	jr nc, .doLeft
-	jr .gotSpawnX
+	ret
 .doRight:
 	ld a, [wCamX]
 	add a, 168
@@ -8828,18 +9503,16 @@ UpdateBattleRespawnBanked::
 	ld a, [wCamX + 1]
 	adc 0
 	ld d, a
-.gotSpawnX:
-	pop bc
-	pop af
-	call GetBattleSpawnYForTypeA
-.rAdd:
+	ret
+
+; Input: A = ENT_*, C = param, DE = X16, B = Y -> adds actor facing Link
+SpawnGenEnemyAtDE:
 	push de
 	call AddActor
 	pop de
 	ld a, h
 	or l
 	ret z
-	; Face toward wLinkX
 	ld a, [wLinkX + 1]
 	cp d
 	jr c, .rFaceL

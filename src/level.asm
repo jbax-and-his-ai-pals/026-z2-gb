@@ -133,13 +133,13 @@ PalaceDescTable::
 	db 14, 1
 	db BANK_PALACE4
 	dw Palace4RoomTable, Palace4ConnTable, Palace4EnemyPtrs
-	db 20, 1
+	db 13, 1
 	db BANK_PALACE5
 	dw Palace5RoomTable, Palace5ConnTable, Palace5EnemyPtrs
-	db 27, 1
+	db 6, 1
 	db BANK_PALACE6
 	dw Palace6RoomTable, Palace6ConnTable, Palace6EnemyPtrs
-	db 26, 1
+	db 22, 1
 	db BANK_GP
 	dw GreatPalaceRoomTable, GreatPalaceConnTable, GreatPalaceEnemyPtrs
 	db 54, 1
@@ -392,7 +392,7 @@ SelectRoom::
 	ld l, a     ; HL = TownRle_*
 	ld de, wRoomBuffer
 	call DecompressRoomRle
-	; Saria (town 2) Room 0 River Bridge (cols 48..55 row 8 -> 94 Town Bridge Deck) when wTownFlags bit 2 set
+	; Saria (town 2) Room 0 River Bridge (cols 48..55 row 8 -> 11 solid Stone Slab) when wTownFlags bit 2 set
 	ld a, [wCurrentTown]
 	cp 2
 	jr nz, .notSariaBridgePatch
@@ -406,7 +406,7 @@ SelectRoom::
 	ld de, 9
 	ld b, 8
 .sariaBrLp:
-	ld [hl], 94
+	ld [hl], 11 ; Stone Slab (COLL_SOLID); 94 is a passable town wall
 	add hl, de
 	dec b
 	jr nz, .sariaBrLp
@@ -565,6 +565,7 @@ EnsureSceneBgTiles::
 ; -----------------------------------------------------------------------------
 InitLevel::
 	xor a
+	ld [wTilePatchPending], a
 	ld [wColStreamPending], a
 	ld [wRowStreamPending], a
 	ld [wBridgeTimer], a
@@ -888,6 +889,7 @@ BreakMetatileAtPixel::
 .toEmpty:
 	ld a, MT_EMPTY
 .writeTile:
+WritePalaceTile::
 	ld [hl], a
 	; Queue 2x2 VRAM patch for both 8px halves (TL, BL, TR, BR)
 	push de
@@ -920,6 +922,50 @@ BreakMetatileAtPixel::
 	pop bc
 	pop de
 	scf
+	ret
+
+
+; DE = aligned X, B = top of a landed block. Only patch the live ring
+; buffer near the camera. Offscreen columns stream from WRAM on demand.
+LandPalaceBlock::
+	call GetMetatileAddrAtPixel
+	ret c
+	ld a, [hl]
+	cp MT_WALL_BG
+	jr z, .empty
+	and a
+	ret nz
+.empty:
+	; The 32-column tilemap wraps every 256px. Restrict writes to
+	; [camera-16, camera+176) so they cannot alias a visible tile.
+	push bc
+	ld a, [wCamX]
+	ld c, a
+	ld a, [wCamX + 1]
+	ld b, a
+	ld a, e
+	sub c
+	ld c, a
+	ld a, d
+	sbc b
+	jr z, .right
+	cp $FF
+	jr nz, .offscreen
+	ld a, c
+	cp -16
+	jr c, .offscreen
+	jr .visible
+.right:
+	ld a, c
+	cp SCREEN_WIDTH_PX + 16
+	jr nc, .offscreen
+.visible:
+	pop bc
+	ld a, MT_BREAKABLE
+	jp WritePalaceTile
+.offscreen:
+	pop bc
+	ld [hl], MT_BREAKABLE
 	ret
 
 ; Helper: DE = world X, B = world Y -> HL = wRoomBuffer addr, C = metaCol (0..63), CY=1 if OOB

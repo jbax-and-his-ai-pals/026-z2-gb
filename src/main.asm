@@ -43,6 +43,11 @@ hOamDma::       ds 10
 SECTION "EndingState", WRAM0
 wPendingEnding:: db
 wContinueInGP::  db
+wThunderFlash::  db ; Frames left in the Thunder screen flash (0 = off)
+wThunderBaseBgp:: db ; Playfield BGP to restore when the flash ends
+wVertExitX::      db ; Link X within the 256px NES screen for pit/fly-up exits
+wVertExitFacing:: db
+wVertExitBuffs::  db ; Spells kept across a pit/fly-up exit (Fairy must survive a fly-up)
 
 ; =============================================================================
 ; ROM0 Main Entry & Dispatcher
@@ -72,6 +77,8 @@ EntryPoint:
 	ldh [rLCDC], a
 	ld [wActiveBuffs], a
 	ld [wBuffTimer], a
+	ld [wThunderCast], a
+	ld [wThunderFlash], a
 
 	; Clear WRAM ($C000-$DFFF) inline before setting SP
 	ld hl, $C000
@@ -269,6 +276,7 @@ MainLoop::
 	call UpdatePlayer
 	call UpdateActors
 	call UpdatePendingXp
+	call UpdateThunderFlash
 
 	; Check Ending pending (Triforce of Courage collected)
 	ld a, [wPendingEnding]
@@ -308,6 +316,16 @@ MainLoop::
 	call DoSideScrollTransition
 	jp MainLoop
 .returnOw:
+	call IsEnemyEncounter
+	jr z, .enemyExit
+	; Don't carry a long fairy melody into the overworld on an early exit.
+	cp OW_ENC_FAIRY
+	call z, StopEncounterAudio
+	jr .reloadOw
+.enemyExit:
+	ld a, SFX_ENCOUNTER_EXIT
+	call PlayEncounterTransition
+.reloadOw:
 	call ApplyOverworldExitWarp
 	call EnterOverworldFromState
 	jp MainLoop
@@ -365,6 +383,9 @@ MainLoop::
 	ldh [rLCDC], a
 	ld [wActiveBuffs], a
 	ld [wBuffTimer], a
+	ld [wThunderCast], a
+	ld [wThunderFlash], a
+	ld [wXpStealPending], a
 	call OpenTitleScreen
 	call hOamDma
 	xor a
@@ -396,6 +417,9 @@ EnterOverworldFromState::
 	ldh [rLCDC], a
 	ld [wActiveBuffs], a
 	ld [wBuffTimer], a
+	ld [wThunderCast], a
+	ld [wThunderFlash], a
+	ld [wXpStealPending], a
 	ld [wTitleBgActive], a
 	ld [wLivesOamActive], a
 	ld [wMenuRedrawKind], a
@@ -413,6 +437,9 @@ EnterOverworldFromState::
 	xor a
 	ld [wActiveBuffs], a
 	ld [wBuffTimer], a
+	ld [wThunderCast], a
+	ld [wThunderFlash], a
+	ld [wXpStealPending], a
 	call InitOverworld
 	call InitHudWindow
 
@@ -436,6 +463,44 @@ EnterOverworldFromState::
 	ldh [rIF], a
 	ei
 	ret
+
+; Z for weak or hard encounters only. Preserve fairy and item cues.
+IsEnemyEncounter:
+	ld a, [wOwEncounterKind]
+	cp OW_ENC_WEAK
+	ret z
+	cp OW_ENC_HARD
+	ret
+
+; A = entry or exit sweep. Keep the LCD clock running with all layers
+; hidden so each sound frame lasts one display frame. The scene loader
+; that follows disables the LCD, clears pending IRQs and restores IME.
+PlayEncounterTransition:
+	push af
+	di
+.waitVB:
+	ldh a, [rLY]
+	cp LY_VBLANK
+	jr c, .waitVB
+	ld a, LCDC_ON
+	ldh [rLCDC], a
+	call StopEncounterAudio
+	pop af
+	call PlaySfx
+.tick:
+	call UpdateAudio
+.waitVisible:
+	ldh a, [rLY]
+	cp LY_VBLANK
+	jr nc, .waitVisible
+.nextVB:
+	ldh a, [rLY]
+	cp LY_VBLANK
+	jr c, .nextVB
+	ld a, [wSfx1Rem]
+	and a
+	jr nz, .tick
+	jp UpdateAudio ; Release the final pulse before loading the next scene.
 
 HandleOverworldEnter:
 	ld a, [wOwPendingEnter]
@@ -471,19 +536,25 @@ HandleOverworldEnter:
 	ld [wSceneKind], a
 	ld a, [wCurUniqueRoom]
 	ld [wNextRoom], a
-	ld b, MUSIC_TOWN
+	call IsEnemyEncounter
+	jr nz, .battleMusic
+	ld a, SFX_ENCOUNTER
+	call PlayEncounterTransition
+.battleMusic:
+	ld a, MUSIC_BATTLE
+	call PlayMusic
 	ld a, [wOwEncounterKind]
 	cp OW_ENC_FAIRY
-	jr z, .playEncMusic
+	jr z, .playFairyDitty
 	ld a, [wCurUniqueRoom]
 	cp 5 ; BiomeWhFairy
-	jr z, .playEncMusic
+	jr z, .playFairyDitty
 	cp 33 ; BiomeEhFairy
-	jr z, .playEncMusic
-	ld b, MUSIC_BATTLE
-.playEncMusic:
-	ld a, b
-	call PlayMusic
+	jr nz, .enterBattle
+.playFairyDitty:
+	ld a, SFX_FAIRY
+	call PlaySfx
+.enterBattle:
 	jp EnterSideScrollScene
 
 .sealedPalace:
@@ -614,6 +685,8 @@ DoSideScrollTransition::
 	ldh [rLCDC], a
 	ld [wActiveBuffs], a
 	ld [wBuffTimer], a
+	ld [wThunderCast], a
+	ld [wThunderFlash], a
 
 	ld a, PAL_BG_DEFAULT
 	ldh [rBGP], a
@@ -706,6 +779,10 @@ DoSideScrollTransition::
 	jr z, .castleStart
 	cp 6
 	jr z, .customSpawn
+	cp 7
+	jp z, .enterVertical
+	cp 8
+	jp z, .enterVertical
 
 	; 4 = Exit right -> enter left side of new room
 	ld de, 24
@@ -808,6 +885,26 @@ DoSideScrollTransition::
 	ld [wElevState], a
 	jr .postSpawn
 
+.enterVertical:
+	; Same X within NES screen wTargetElevScr; top of room after a pit, bottom after a fly-up
+	ld a, [wTargetElevScr]
+	ld d, a
+	ld a, [wVertExitX]
+	ld e, a
+	call ComputeCamXCenteredOnDE
+	ld a, [wExitDir]
+	cp 7
+	ld b, 24
+	jr z, .vertY
+	ld b, 140
+.vertY:
+	call InitPlayerAtPos
+	ld a, [wVertExitFacing]
+	ld [wLinkFacing], a
+	ld a, [wVertExitBuffs]
+	ld [wActiveBuffs], a
+	jp .postSpawn
+
 .entStart:
 	ld de, LINK_START_X
 	ld b, LINK_START_Y
@@ -837,6 +934,7 @@ DoSideScrollTransition::
 	jr nz, .overlayDone
 	call LoadWorldBattleOverlays
 .overlayDone:
+	call LoadXpPopupDigits
 	call InitLevel
 	call InitHudWindow
 	call SpawnRoomActors
@@ -1069,6 +1167,35 @@ ApplyOverworldExitWarp:
 	ld [wOwX], a
 	ld a, [wCurCaveDstY]
 	ld [wOwY], a
+	ret
+
+; StartThunderFlash: begin the Thunder spell's whole-screen flash (white every
+; other 4 frames for 24 frames, then restore the room palette)
+StartThunderFlash::
+	ld a, [wThunderFlash]
+	and a
+	jr nz, .keepBase ; recast mid-flash: hPlayfieldBgp may be the flash colour
+	ldh a, [hPlayfieldBgp]
+	ld [wThunderBaseBgp], a
+.keepBase:
+	ld a, 24
+	ld [wThunderFlash], a
+	ret
+
+UpdateThunderFlash:
+	ld a, [wThunderFlash]
+	and a
+	ret z
+	dec a
+	ld [wThunderFlash], a
+	ld b, a
+	ld a, [wThunderBaseBgp]
+	jr z, .set ; last frame: restore
+	bit 2, b
+	jr z, .set
+	xor a ; all four shades white
+.set:
+	ldh [hPlayfieldBgp], a
 	ret
 
 HandleLinkDeathOrPit:

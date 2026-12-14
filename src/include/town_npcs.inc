@@ -7,9 +7,9 @@ TownNpcSpecTable::
 	db  0, $01, $01, $02, 13 ; npc  3
 	db 32, $FF, $80, $01,  0 ; npc  4
 	db 12, $FF, $00, $01,  0 ; npc  5
-	db  8, $FF, $00, $04,  0 ; npc  6
+	db  8, $FF, $00, $01,  0 ; npc  6
 	db 30, $FF, $00, $00,  0 ; npc  7
-	db 18, $FF, $80, $04,  0 ; npc  8
+	db 18, $FF, $80, $01,  0 ; npc  8
 	db 13, $0E, $04, $01, 51 ; npc  9
 	db 19, $FF, $80, $00,  0 ; npc 10
 	db  2, $03, $02, $03, 25 ; npc 11
@@ -34,7 +34,7 @@ TownNpcSpecTable::
 	db  0, $01, $01, $02, 35 ; npc 30
 	db 45, $FF, $07, $00,  0 ; npc 31
 	db 60, $FF, $80, $00,  0 ; npc 32
-	db 64, $FF, $80, $04,  0 ; npc 33
+	db 64, $FF, $80, $01,  0 ; npc 33
 	db 52, $35, $01, $02, 11 ; npc 34
 	db 61, $FF, $80, $00,  0 ; npc 35
 	db 63, $FF, $0A, $FF,  0 ; npc 36
@@ -51,7 +51,7 @@ TownNpcSpecTable::
 	db 52, $35, $01, $02, 25 ; npc 47
 	db 77, $FF, $00, $FF,  0 ; npc 48
 	db 90, $5B, $04, $01, 21 ; npc 49
-	db 83, $FF, $80, $04,  0 ; npc 50
+	db 83, $FF, $80, $01,  0 ; npc 50
 	db 84, $FF, $80, $04,  0 ; npc 51
 	db 54, $37, $02, $03, 53 ; npc 52
 	db 52, $35, $01, $02,  9 ; npc 53

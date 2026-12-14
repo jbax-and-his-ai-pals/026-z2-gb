@@ -71,6 +71,15 @@ if ($LASTEXITCODE -ne 0) {
     throw "rgbfix failed"
 }
 
+$VerifyScript = Join-Path $Root "tools\verify_rom.py"
+if (Test-Path $VerifyScript) {
+    Write-Host "VERIFY z2gb.gb"
+    & python $VerifyScript
+    if ($LASTEXITCODE -ne 0) {
+        throw "verify_rom.py failed"
+    }
+}
+
 Copy-Item -Force $RomPath $PlayRomPath
 Copy-Item -Force $SymPath $PlaySymPath
 
@@ -81,7 +90,16 @@ $MesenExe = Join-Path $Root "tools\mesen\Mesen.exe"
 $StateScript = Join-Path $Root "tools\gen_mesen_states.lua"
 if (-not $NoStates -and (Test-Path $MesenExe) -and (Test-Path $StateScript)) {
     Write-Host "GEN  Mesen2 save states (z2gb_1..z2gb_9)"
-    $p = Start-Process -FilePath $MesenExe -ArgumentList "--testrunner `"$PlayRomPath`" `"$StateScript`"" -Wait -PassThru -NoNewWindow
+    $StateRunner = Join-Path $BuildDir "gen_mesen_states.lua"
+    $LuaRoot = $Root.Replace('\','/')
+    New-Item -ItemType Directory -Force (Join-Path $Root "tools\mesen\SaveStates") | Out-Null
+    $Lua = "local ROOT = [=[$LuaRoot]=]`n" + (Get-Content -LiteralPath $StateScript -Raw)
+    [IO.File]::WriteAllText($StateRunner, $Lua)
+    $p = Start-Process -FilePath $MesenExe -ArgumentList "--testrunner `"$PlayRomPath`" `"$StateRunner`"" -PassThru -WindowStyle Hidden
+    if (-not $p.WaitForExit(45000)) {
+        $p.Kill()
+        throw "Mesen2 save-state generation timed out"
+    }
     if ($p.ExitCode -ne 0) {
         throw "Mesen2 save-state generation failed with exit code $($p.ExitCode)"
     }

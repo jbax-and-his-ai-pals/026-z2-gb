@@ -59,6 +59,15 @@ LoadPalaceOverlaySprites::
 	ld bc, ElevatorBarSpriteEnd - ElevatorBarSprite
 	call LoadGfxBlockToVram
 
+	ld hl, PalaceDeathPoofSprite
+	ld de, $8980
+	ld bc, PalaceDeathPoofSpriteEnd - PalaceDeathPoofSprite
+	call LoadGfxBlockToVram
+	ld hl, PalaceDeathPoof2Sprite
+	ld de, $8FA0
+	ld bc, PalaceDeathPoof2SpriteEnd - PalaceDeathPoof2Sprite
+	call LoadGfxBlockToVram
+
 	; Load Heart/Magic Container ($89C0) and 1-Up Doll ($89E0) from BANK_GFX2
 	ld hl, ItemAndExtraSpritesBank2
 	ld de, $89C0
@@ -76,6 +85,15 @@ LoadPalaceOverlaySprites::
 	cp b
 	jr z, .loadBossBars
 	ld a, [wCurPalace]
+	cp 5
+	jr nz, .chkGp53Bar
+	ld a, [wCurrentRoom]
+	cp 8
+	jr z, .loadBossBars
+	cp 17
+	jr z, .loadBossBars
+	jr .notBossOverlay
+.chkGp53Bar:
 	cp 6
 	jr nz, .notBossOverlay
 	ld a, [wCurrentRoom]
@@ -128,45 +146,59 @@ LoadPalaceOverlaySprites::
 	ld a, BANK_GFX3
 	jp LoadGfxBlockBankA
 .chkOtherPalaceBoss:
-	ld b, a
+	ld b, a ; B = wCurPalace (1..6)
 	ld a, [wCurrentRoom]
 	cp 20
 	jr nz, .chkP3Boss
 	ld a, b
 	cp 1 ; Palace 2 Room 20: Helmethead
-	jr nz, .chkP4Boss
-	ld hl, HelmetheadSprites
-	jr .loadBoss128
-.chkP4Boss:
-	cp 3 ; Palace 4 Room 20: Carock
 	ret nz
-	ld hl, CarockSprites
+	ld hl, HelmetheadSprites
 	jr .loadBoss128
 .chkP3Boss:
 	cp 14
-	jr nz, .chkP5Boss
+	jr nz, .chkP4Boss
 	ld a, b
 	cp 2 ; Palace 3 Room 14: Rebonack
 	ret nz
 	ld hl, RebonackSprites
 	jr .loadBoss128
+.chkP4Boss:
+	cp 13
+	jr nz, .chkP5Boss
+	ld a, b
+	cp 3 ; Palace 4 Room 13: Carock
+	ret nz
+	ld hl, CarockSprites
+	jr .loadBoss128
 .chkP5Boss:
-	cp 27
+	cp 6
 	jr nz, .chkP6Boss
 	ld a, b
-	cp 4 ; Palace 5 Room 27: Gooma
+	cp 4 ; Palace 5 Room 6: Gooma
 	ret nz
 	ld hl, GoomaSprites
 	jr .loadBoss128
 .chkP6Boss:
-	cp 26
-	jr nz, .chkGpBird
+	ld c, a ; C = wCurrentRoom
 	ld a, b
-	cp 5 ; Palace 6 Room 26: Barba
-	ret nz
+	cp 5 ; Palace 6?
+	jr nz, .chkGpBird
+	ld a, c
+	cp 22 ; Palace 6 Room 22: Barba
+	jr nz, .chkP6Mini
 	ld hl, BarbaSprites
 	jr .loadBoss128
+.chkP6Mini:
+	cp 8
+	jr z, .loadP6Reb
+	cp 17
+	ret nz
+.loadP6Reb:
+	ld hl, RebonackSprites
+	jr .loadBoss128
 .chkGpBird:
+	ld a, c
 	cp 53
 	ret nz
 	ld a, b
@@ -190,6 +222,14 @@ LoadCaveOverlaySprites::
 	ld hl, ElevatorBarSprite
 	ld de, $88A0
 	ld bc, ElevatorBarSpriteEnd - ElevatorBarSprite
+	call LoadGfxBlockToVram
+	ld hl, PalaceDeathPoofSprite
+	ld de, $8980
+	ld bc, PalaceDeathPoofSpriteEnd - PalaceDeathPoofSprite
+	call LoadGfxBlockToVram
+	ld hl, PalaceDeathPoof2Sprite
+	ld de, $8FA0
+	ld bc, PalaceDeathPoof2SpriteEnd - PalaceDeathPoof2Sprite
 	call LoadGfxBlockToVram
 	ld hl, ItemAndExtraSpritesBank2
 	ld de, $89C0
@@ -263,6 +303,10 @@ LoadTownOverlaySprites::
 	ld de, $88A0
 	ld bc, TownOverlaySpritesEnd - TownOverlaySprites
 	call LoadGfxBlockToVram
+	ld hl, PalaceDeathPoofSprite
+	ld de, $89E0
+	ld bc, PalaceDeathPoofSpriteEnd - PalaceDeathPoofSprite
+	call LoadGfxBlockToVram
 	ld a, KEYITEM_MAGIC_KEY
 	; Fall through to also stage Magic Key at $89A0 for New Kasuto SPELL
 
@@ -320,6 +364,28 @@ LoadGfxBlockBankA:
 	pop af
 	SetRomBank
 	ret
+
+; Loads floating XP popup digits (0,1,2,3 -> $8500, 5,7 -> $8EE0) for side-scroll scenes
+LoadXpPopupDigits::
+	ld hl, XpPopupDigitSprites
+	ld de, $8500
+	ld bc, 128
+	call LoadGfxBlockToVram
+	; P1 Room 13: Horsehead's extra frames own $8EC0-$8FDF; keep digits 5/7 out of them
+	ld a, [wSceneKind]
+	and a ; SCENE_PALACE1
+	jr nz, .load57
+	ld a, [wCurPalace]
+	and a
+	jr nz, .load57
+	ld a, [wCurrentRoom]
+	cp 13
+	ret z
+.load57:
+	ld hl, XpPopupDigitSprites + 128
+	ld de, $8EE0
+	ld bc, 64
+	jr LoadGfxBlockToVram
 
 SECTION "BattleOverlayLoader", ROMX, BANK[BANK_GFX]
 LoadBattleOverlaySprites::

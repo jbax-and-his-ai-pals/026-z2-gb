@@ -511,7 +511,7 @@ UpdateTitleScreenBanked:
 	ldh a, [hKeysPressed]
 	and PAD_START | PAD_A
 	jr z, .runAttract
-	ld a, SFX_PICKUP
+	ld a, SFX_CONFIRM
 	call PlaySfx
 	call OpenFileSelect
 	xor a
@@ -732,7 +732,7 @@ TitleFileSelect:
 	inc a
 	ld [wMenuCursor], a
 .redrawSlots:
-	ld a, SFX_CLINK
+	ld a, SFX_CURSOR
 	call PlaySfx
 	ld a, 1
 	ld [wMenuRedrawKind], a
@@ -757,7 +757,7 @@ TitleFileSelect:
 	call InitNewSaveSlot
 	call SaveToSram
 .loaded:
-	ld a, SFX_PICKUP
+	ld a, SFX_CONFIRM
 	call PlaySfx
 	ld a, 1
 	ret
@@ -802,7 +802,7 @@ OpenPauseMenuBanked:
 	xor a
 	ldh [rIF], a
 	ei
-	ld a, SFX_LEVELUP
+	ld a, SFX_PAUSE
 	jp PlaySfx
 
 DrawPauseItems:
@@ -898,7 +898,7 @@ UpdatePauseMenuBanked:
 	ret z
 	dec a
 	ld [wMenuCursor], a
-	ld a, SFX_CLINK
+	ld a, SFX_CURSOR
 	call PlaySfx
 	ld a, 2
 	ld [wMenuRedrawKind], a
@@ -964,13 +964,12 @@ UpdatePauseMenuBanked:
 	jr z, .castReflect
 	cp 6
 	jr z, .castSpell
-	; Cast THUNDER
-	ld a, 1
-	ld [wThunderCast], a
+	; The target handler breaks the shield only during the active fight.
 	call CastThunderDamage
+	call StartThunderFlash
 	ld a, SFX_EXPLODE
 	call PlaySfx
-	jr .close
+	jr .castOk
 .castFairy:
 	ld a, [wActiveBuffs]
 	set BUFF_FAIRY, a
@@ -1021,7 +1020,7 @@ UpdatePauseMenuBanked:
 
 .doSave:
 	call SaveToSram
-	ld a, SFX_PICKUP
+	ld a, SFX_CONFIRM
 	call PlaySfx
 	jr .close
 
@@ -1629,6 +1628,8 @@ UpdateGameOverMenuBanked:
 	ld a, [wMenuCursor]
 	xor 1
 	ld [wMenuCursor], a
+	ld a, SFX_CURSOR
+	call PlaySfx
 	ld a, 4
 	ld [wMenuRedrawKind], a
 	xor a
@@ -1644,6 +1645,8 @@ UpdateGameOverMenuBanked:
 	xor a
 	ld [wOwWorld], a
 	call SaveToSram
+	ld a, SFX_CONFIRM
+	call PlaySfx
 	ld a, [wMenuCursor]
 	inc a ; 1 = Overworld, 2 = Title
 	ret

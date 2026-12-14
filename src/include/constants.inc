@@ -146,18 +146,25 @@ def OW_NABOORU_X      equ 23
 def OW_NABOORU_Y      equ 30
 def OW_DARUNIA_X      equ 3
 def OW_DARUNIA_Y      equ 3
-def OW_NEW_KASUTO_X   equ 57
-def OW_NEW_KASUTO_Y   equ 48
+def OW_RIVER_DEVIL_X equ 19
+def OW_RIVER_DEVIL_Y equ 44
+def OW_FLUTE_Y       equ 70 ; two tiles north of Three-Eye Rock
+; Persistent bits in wTownFlags + 1 (bit 1 is the Magic Key spell).
+def FLAG_DEVIL_GONE equ 0
+def FLAG_P6_REVEALED equ 2
+def FLAG_KASUTO_REVEALED equ 3
+def OW_NEW_KASUTO_X   equ 61
+def OW_NEW_KASUTO_Y   equ 51
 def OW_OLD_KASUTO_X   equ 34
 def OW_OLD_KASUTO_Y   equ 69
 def OW_PALACE4_X      equ 60
 def OW_PALACE4_Y      equ 28
 def OW_PALACE5_X      equ 62
 def OW_PALACE5_Y      equ 30
-def OW_PALACE6_X      equ 4
-def OW_PALACE6_Y      equ 43
-def OW_GP_X           equ 29
-def OW_GP_Y           equ 39
+def OW_PALACE6_X      equ 45
+def OW_PALACE6_Y      equ 72
+def OW_GP_X           equ 4
+def OW_GP_Y           equ 43
 
 def OWT_TOWN      equ 0
 def OWT_CAVE      equ 1
@@ -282,6 +289,15 @@ def ENT_BOON        equ 55
 def ENT_LIZALFOS    equ 56
 def ENT_BUBBLE_GEN  equ 57
 def ENT_ROCK_GEN    equ 58
+def ENT_MOBLIN_GEN  equ 59
+def ENT_ACHE_GEN    equ 60
+def ENT_ORB_SHOOTER equ 61
+def ENT_ENERGY_ORB  equ 62
+def ENT_BLOCK_GEN   equ 63
+def ENT_FALL_BLOCK  equ 64
+def ENT_GP_BARRIER  equ 65
+; These rooms have no boss overlay. Reuse the first two boss OBJ pairs.
+def SPR_HAZARD      equ $78
 
 ; Permanent UI/Font tile indices at $8A00-$8FFF (Window & Dialog tiles, signed byte)
 def TILE_SPACE     equ $A0
@@ -410,6 +426,14 @@ def SPR_WEB_STRAND   equ $98
 def SPR_MEGMAT_L     equ $9A
 def SPR_MEGMAT_R     equ $9C
 def SPR_BATTLE_POOF  equ $9E
+def SPR_PALACE_POOF  equ $98
+def SPR_PALACE_POOF2 equ $FA
+def SPR_XP_0         equ $50
+def SPR_XP_1         equ $52
+def SPR_XP_2         equ $54
+def SPR_XP_3         equ $56
+def SPR_XP_5         equ $EE
+def SPR_XP_7         equ $F0
 def SPR_OCTOROK_L    equ $F2
 def SPR_OCTOROK_R    equ $F4
 def SPR_DEELER_L     equ $F6
@@ -518,6 +542,16 @@ def SFX_ELEVATOR   equ 17
 def SFX_LINK_DIE   equ 18
 def SFX_CRYSTAL    equ 19
 def SFX_DEFLECT    equ 20
+def SFX_FAIRY      equ 21
+def SFX_FIRE       equ 22
+def SFX_BOSS_ROAR  equ 23
+def SFX_ENCOUNTER  equ 24
+def SFX_PAUSE      equ 25
+def SFX_ENCOUNTER_EXIT equ 26
+def SFX_FLUTE      equ 27
+def SFX_ENEMY_HIT  equ 28
+def SFX_DROP       equ 29
+def SFX_CONFIRM    equ 30
 
 ; Key Items bitmasks (wKeyItems low byte: bits 0..7, high byte: bits 0..4)
 def KEYITEM_GLOVE       equ 0

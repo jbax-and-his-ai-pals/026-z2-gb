@@ -9,8 +9,25 @@ build/
 *.sn*
 
 # Downloaded local tools
-tools/
+tools/*
+!tools/gen_mesen_states.lua
+!tools/gen_state_set.lua
+!tools/import_z2_assets.py
+!tools/nes_z2.py
+!tools/verify_rom.py
+!tools/verify_nes_oracle.py
+!tools/verify_nes_stats.py
+!tools/gen_towns.py
+!tools/gen_unique_areas.py
+!tools/import_z2_audio.py
+!tools/gen_test_saves.py
+!tools/dump_parity_sheets.py
+!tools/test_parity.lua
+!tools/launch_set.ps1
 
 # Reference ROMs
 roms/
 *.nes
+
+# Local agent snapshots
+.claude/

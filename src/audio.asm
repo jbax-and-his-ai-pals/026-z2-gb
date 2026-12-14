@@ -37,7 +37,7 @@ wCh4Ptr:       dw
 wCh4Timer:     db
 
 ; Concurrent SFX drivers (CH1 melodic/sweep SFX & CH4 noise SFX)
-wSfx1Rem:      db
+wSfx1Rem::     db
 wSfx1Ptr:      dw
 wSfx1First:    db
 wSfx1Active:   db
@@ -45,6 +45,7 @@ wSfx1Pending:  db
 wSfx1Duty:     db
 wSfx1Env:      db
 wSfx1Prio:     db
+wSfx1Rich:     db
 wSfx4Rem:      db
 wSfx4Ptr:      dw
 wSfx4First:    db
@@ -52,9 +53,28 @@ wSfx4Active:   db
 wSfx4Pending:  db
 wSfx4Env:      db
 wSfx4Prio:     db
+wSfx4EnvMode:  db
+wSfx4LastEnv:  db
 wTmpSfxPrio:   db
+wLowHpDelay:   db
+wSfxEnd:
 
 SECTION "AudioTrampolines", ROM0
+
+; Release both SFX channels
+; before stopping music, since normal song changes preserve active effects.
+StopEncounterAudio::
+	call ClearSfxState
+	xor a
+	ldh [rAUD1SWEEP], a
+	ld a, MUSIC_OFF
+	jp PlayMusic
+
+ClearSfxState:
+	ld hl, wSfx1Rem
+	ld bc, wSfxEnd - wSfx1Rem
+	xor a
+	jp MemSet
 
 InitAudio::
 	ldh a, [hCurRomBank]
@@ -113,17 +133,10 @@ InitAudioBanked:
 	ld a, $FF
 	ldh [rAUDTERM], a
 
+	call ClearSfxState
 	xor a
 	ld [wAudioMuted], a
 	ld [wMusicTrack], a
-	ld [wSfx1Rem], a
-	ld [wSfx1Active], a
-	ld [wSfx1Pending], a
-	ld [wSfx1Prio], a
-	ld [wSfx4Rem], a
-	ld [wSfx4Active], a
-	ld [wSfx4Pending], a
-	ld [wSfx4Prio], a
 	ld [wCh1BgmPlaying], a
 	ld [wCh3NoteActive], a
 	ld [wVibPhase], a
@@ -187,7 +200,7 @@ PlayMusicBanked:
 	jp SilenceBgmChannels
 
 SilenceBgmChannels:
-	ld a, [wSfx1Rem]
+	ld a, [wSfx1Active]
 	and a
 	jr nz, .skipCh1
 	xor a
@@ -197,7 +210,7 @@ SilenceBgmChannels:
 	ldh [rAUD2ENV], a
 	ld a, AUD3LEVEL_MUTE
 	ldh [rAUD3LEVEL], a
-	ld a, [wSfx4Rem]
+	ld a, [wSfx4Active]
 	and a
 	ret nz
 	xor a
@@ -361,7 +374,8 @@ PlaySfxBanked:
 	ld h, [hl]  ; data hi
 	ld l, e
 
-	and a
+	push af
+	bit 0, a
 	jr nz, .ch4Sfx
 
 	; Priority check against active/pending CH1 SFX
@@ -374,8 +388,13 @@ PlaySfxBanked:
 	ld e, a
 	ld a, [wTmpSfxPrio]
 	cp e
-	ret c
+	jr nc, .ch1PrioOk
+	pop af
+	ret
 .ch1PrioOk:
+	pop af
+	and $02
+	ld [wSfx1Rich], a
 	ld a, [wTmpSfxPrio]
 	ld [wSfx1Prio], a
 	; SFX_KIND_CH1_SWEEP (queued for UpdateAudioBanked to avoid mid-frame NR12 glitch)
@@ -403,8 +422,13 @@ PlaySfxBanked:
 	ld e, a
 	ld a, [wTmpSfxPrio]
 	cp e
-	ret c
+	jr nc, .ch4PrioOk
+	pop af
+	ret
 .ch4PrioOk:
+	pop af
+	and $02
+	ld [wSfx4EnvMode], a
 	ld a, [wTmpSfxPrio]
 	ld [wSfx4Prio], a
 	ld a, c
@@ -427,6 +451,7 @@ UpdateAudioBanked:
 	and a
 	ret nz
 
+	call UpdateLowHpWarning
 	call TickSfx1Banked
 	call TickSfx4Banked
 
@@ -435,17 +460,68 @@ UpdateAudioBanked:
 	call nz, TickSongBanked
 	ret
 
+; NES 7:$D4D1 tests the last container (32 NES units, 16 here).
+; Only queue in normal gameplay, never in the music-off encounter loop.
+UpdateLowHpWarning:
+	ld a, [wGameMode]
+	cp MODE_SIDESCROLL
+	jr nz, .reset
+	ld a, [wMusicTrack]
+	and a
+	jr z, .reset
+	ld a, [wCrystalSeqState]
+	and a
+	jr nz, .reset
+	ld a, [wHp]
+	dec a
+	cp 16
+	jr nc, .reset ; also rejects 0 HP
+	ld hl, wLowHpDelay
+	ld a, [hl]
+	and a
+	jr z, .try
+	dec [hl]
+	ret
+.try:
+	ld a, [wSfx1Pending]
+	and a
+	ret nz
+	ld a, [wSfx1Active]
+	and a
+	ret nz
+	ld [hl], 47 ; 6:$93AE starts a 48-frame cycle
+	ld a, SFX_LOW_HP
+	jp PlaySfxBanked
+.reset:
+	xor a
+	ld [wLowHpDelay], a
+	; Priority zero is reserved for the warning. Let TickSfx1 restore BGM.
+	ld a, [wSfx1Prio]
+	and a
+	ret nz
+	ld [wSfx1Rem], a
+	ret
+
 TickSfx1Banked:
 	ld a, [wSfx1Pending]
 	and a
 	jr z, .noPend
 	xor a
 	ld [wSfx1Pending], a
+	ld a, [wSfx1Rich]
+	and a
+	jr nz, .initRich1
+	xor a
 	ldh [rAUD1SWEEP], a
 	ld a, [wSfx1Duty]
 	ldh [rAUD1LEN], a
 	ld a, [wSfx1Env]
 	ldh [rAUD1ENV], a
+	jr .initDone1
+.initRich1:
+	ld a, [wSfx1Duty]
+	ldh [rAUD1SWEEP], a
+.initDone1:
 	ld a, 1
 	ld [wSfx1First], a
 	ld [wSfx1Active], a
@@ -459,6 +535,7 @@ TickSfx1Banked:
 	xor a
 	ld [wSfx1Active], a
 	ld [wSfx1Prio], a
+	ld [wSfx1Rich], a
 	; Restore sustained CH1 BGM note if still active, else mute
 	ld a, [wCh1BgmPlaying]
 	and a
@@ -480,11 +557,16 @@ TickSfx1Banked:
 	ret
 .muteCh1:
 	xor a
+	ldh [rAUD1SWEEP], a
 	ldh [rAUD1ENV], a
 	ret
 .playFrame:
 	dec a
 	ld [wSfx1Rem], a
+
+	ld a, [wSfx1Rich]
+	and a
+	jr nz, .playRich1
 
 	ld a, [wSfx1Ptr]
 	ld l, a
@@ -518,6 +600,45 @@ TickSfx1Banked:
 	ld a, b
 	ldh [rAUD1HIGH], a
 	ret
+.playRich1:
+	ld a, [wSfx1Ptr]
+	ld l, a
+	ld a, [wSfx1Ptr + 1]
+	ld h, a
+	ld a, [hli]
+	ld d, a ; period lo
+	ld a, [hli]
+	ld b, a ; period hi | bit7 retrig
+	ld a, [hli]
+	ld c, a ; (vol << 4) | duty
+	ld a, l
+	ld [wSfx1Ptr], a
+	ld a, h
+	ld [wSfx1Ptr + 1], a
+
+	; Duty bits (bits 0..1 -> bits 6..7 of rAUD1LEN)
+	ld a, c
+	rrca
+	rrca
+	and $C0
+	ldh [rAUD1LEN], a
+
+	; Constant volume (bits 4..7 -> rAUD1ENV, step=0)
+	ld a, c
+	and $F0
+	ldh [rAUD1ENV], a
+	jr z, .richSilent1
+
+	ld a, d
+	ldh [rAUD1LOW], a
+	bit 7, b
+	jr z, .chkFirst1
+	res 7, b
+	jr .doRestart1
+.richSilent1:
+	ld a, 1
+	ld [wSfx1First], a
+	ret
 
 TickSfx4Banked:
 	ld a, [wSfx4Pending]
@@ -526,8 +647,16 @@ TickSfx4Banked:
 	xor a
 	ld [wSfx4Pending], a
 	ldh [rAUD4LEN], a
+	ld a, [wSfx4EnvMode]
+	and a
+	jr nz, .initEnv4
 	ld a, [wSfx4Env]
 	ldh [rAUD4ENV], a
+	jr .initDone4
+.initEnv4:
+	ld a, $FF
+	ld [wSfx4LastEnv], a
+.initDone4:
 	ld a, 1
 	ld [wSfx4First], a
 	ld [wSfx4Active], a
@@ -541,11 +670,16 @@ TickSfx4Banked:
 	xor a
 	ld [wSfx4Active], a
 	ld [wSfx4Prio], a
+	ld [wSfx4EnvMode], a
 	ldh [rAUD4ENV], a
 	ret
 .playFrame:
 	dec a
 	ld [wSfx4Rem], a
+
+	ld a, [wSfx4EnvMode]
+	and a
+	jr nz, .playEnv4
 
 	ld a, [wSfx4Ptr]
 	ld l, a
@@ -566,6 +700,31 @@ TickSfx4Banked:
 	ld a, AUD4GO_RESTART
 	ldh [rAUD4GO], a
 .noRestart:
+	ret
+.playEnv4:
+	ld a, [wSfx4Ptr]
+	ld l, a
+	ld a, [wSfx4Ptr + 1]
+	ld h, a
+	ld a, [hli]
+	ldh [rAUD4POLY], a
+	ld a, [hli]
+	ld b, a ; rAUD4ENV byte
+	ld a, l
+	ld [wSfx4Ptr], a
+	ld a, h
+	ld [wSfx4Ptr + 1], a
+
+	ld a, [wSfx4LastEnv]
+	cp b
+	ret z
+	ld a, b
+	ld [wSfx4LastEnv], a
+	ldh [rAUD4ENV], a
+	and a
+	ret z
+	ld a, AUD4GO_RESTART
+	ldh [rAUD4GO], a
 	ret
 
 TickSongBanked:
@@ -650,7 +809,7 @@ TickSongBanked:
 	ld [wCh1Ptr + 1], a
 
 	; Don't touch CH1 if SFX is using CH1
-	ld a, [wSfx1Rem]
+	ld a, [wSfx1Active]
 	and a
 	jr nz, .tickCh3
 	ld a, b
@@ -774,7 +933,7 @@ TickSongBanked:
 	ld a, h
 	ld [wCh4Ptr + 1], a
 
-	ld a, [wSfx4Rem]
+	ld a, [wSfx4Active]
 	and a
 	ret nz
 	ld a, b

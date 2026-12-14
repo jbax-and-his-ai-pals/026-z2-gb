@@ -88,7 +88,7 @@ TownRauruActors3::
 	db ENT_TOWN_NPC, LOW(320), HIGH(320), 128, $06
 TownRauruActors4::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $00
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $00
 TownRauruActors5::
 	db 1
 	db ENT_TOWN_NPC, LOW(80), HIGH(80), 128, $07
@@ -134,7 +134,7 @@ TownRutoActors3::
 	db 0
 TownRutoActors4::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $01
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $01
 TownRutoActors5::
 	db 1
 	db ENT_TOWN_NPC, LOW(160), HIGH(160), 128, $0F
@@ -198,7 +198,7 @@ TownSariaActors7::
 	db 0
 TownSariaActors8::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $02
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $02
 
 TownMidoRoomPtrs::
 	dw TownRle_Street_09, TownRle_Street_0A, TownRle_Street_0B, TownRle_House32_Wise, TownRle_Basement32, TownRle_House32_Wise, TownRle_Basement32, TownRle_House16_p2
@@ -245,12 +245,12 @@ TownMidoActors3::
 	db 0
 TownMidoActors4::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $03
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $03
 TownMidoActors5::
 	db 0
 TownMidoActors6::
 	db 1
-	db ENT_SWORD_MASTER, LOW(448), HIGH(448), 128, $00
+	db ENT_SWORD_MASTER, LOW(400), HIGH(400), 128, $00
 TownMidoActors7::
 	db 1
 	db ENT_TOWN_NPC, LOW(192), HIGH(192), 128, $1F
@@ -301,7 +301,7 @@ TownNabooruActors4::
 	db 0
 TownNabooruActors5::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $04
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $04
 TownNabooruActors6::
 	db 1
 	db ENT_TOWN_NPC, LOW(80), HIGH(80), 128, $28
@@ -352,12 +352,12 @@ TownDaruniaActors3::
 	db 0
 TownDaruniaActors4::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $05
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $05
 TownDaruniaActors5::
 	db 0
 TownDaruniaActors6::
 	db 1
-	db ENT_SWORD_MASTER, LOW(448), HIGH(448), 128, $01
+	db ENT_SWORD_MASTER, LOW(400), HIGH(400), 128, $01
 TownDaruniaActors7::
 	db 1
 	db ENT_TOWN_NPC, LOW(192), HIGH(192), 128, $30
@@ -414,10 +414,10 @@ TownNewKasutoActors5::
 	db 0
 TownNewKasutoActors6::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $06
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $06
 TownNewKasutoActors7::
 	db 1
-	db ENT_MAGIC_CONT, LOW(448), HIGH(448), 128, $07
+	db ENT_MAGIC_CONT, LOW(400), HIGH(400), 128, $07
 
 TownOldKasutoRoomPtrs::
 	dw TownRle_Street_15, TownRle_Street_16, TownRle_Street_17, TownRle_House16_p1, TownRle_House16_p0, TownRle_House16_p1, TownRle_House16_p2, TownRle_House16_p1, TownRle_House16_p0, TownRle_House32_Wise, TownRle_Basement32
@@ -496,7 +496,7 @@ TownOldKasutoActors9::
 	db 0
 TownOldKasutoActors10::
 	db 1
-	db ENT_TOWN_WIZARD, LOW(448), HIGH(448), 128, $07
+	db ENT_TOWN_WIZARD, LOW(400), HIGH(400), 128, $07
 
 TownBaguRoomPtrs::
 	dw TownRle_BaguExt, TownRle_BaguInt

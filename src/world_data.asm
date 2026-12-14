@@ -115,7 +115,7 @@ DeathMountainMap::
 	db $BB, $BB, $BB, $99, $99, $9B, $BB, $BB, $6B, $B9, $9B, $BB, $BB, $B9, $CC, $CC, $CC, $CC, $CC, $CC, $B9, $B9, $B9, $BB, $BB, $B9, $BB, $B9, $B9, $BB, $BB, $BC ; row 25
 	db $BB, $BB, $BB, $B9, $99, $BB, $BB, $BB, $BB, $99, $99, $BB, $99, $99, $CC, $CC, $CC, $CC, $CC, $CB, $B9, $B9, $B9, $99, $99, $B9, $99, $99, $B9, $BB, $BB, $BB ; row 26
 	db $BB, $BB, $BB, $B1, $BB, $BB, $99, $BB, $BB, $1B, $BB, $B9, $99, $9C, $CC, $CC, $CC, $CC, $CC, $CB, $B9, $B9, $BB, $B9, $BB, $BB, $BB, $B9, $B9, $B9, $99, $BB ; row 27
-	db $99, $BB, $BB, $BB, $BB, $BB, $99, $91, $BB, $BB, $BB, $B9, $99, $9C, $CC, $CC, $CC, $CC, $CC, $BB, $B9, $B9, $99, $99, $99, $99, $99, $B9, $B9, $99, $E9, $BB ; row 28
+	db $99, $BB, $BB, $BB, $BB, $BB, $99, $91, $BB, $BB, $BB, $B9, $99, $9C, $CC, $CC, $CC, $CC, $CC, $BB, $B9, $B9, $99, $99, $99, $99, $99, $B9, $B9, $99, $29, $BB ; row 28
 	db $99, $91, $BB, $BB, $BB, $B9, $99, $9B, $BB, $BB, $BB, $B9, $99, $CC, $CC, $CC, $CC, $CC, $CC, $BB, $B9, $BB, $BB, $BB, $BB, $B9, $D3, $DD, $DD, $D9, $99, $BB ; row 29
 	db $B9, $9B, $BB, $BB, $BB, $BB, $B1, $BB, $B1, $BB, $BB, $BB, $1B, $CC, $CC, $CC, $CC, $CC, $CC, $BB, $B9, $99, $99, $99, $99, $99, $D9, $B9, $99, $BB, $BB, $BB ; row 30
 	db $BB, $BB, $BB, $BB, $BB, $BB, $BB, $BB, $B9, $9B, $BB, $BB, $BB, $CC, $CC, $CC, $CC, $CC, $CC, $CB, $BB, $BB, $BB, $BB, $BB, $DD, $D9, $B9, $BB, $BB, $BB, $BB ; row 31
@@ -174,7 +174,7 @@ EastHyruleMap::
 	db $BB, $BB, $BB, $BB, $BB, $B6, $6C, $C6, $66, $66, $55, $55, $55, $54, $44, $4D, $DD, $DD, $DD, $DD, $DD, $DD, $DD, $44, $4B, $BB, $BB, $B4, $44, $44, $CC, $CC ; row 36
 	db $BB, $BB, $BB, $BB, $BB, $B6, $6C, $CC, $C6, $66, $55, $55, $55, $54, $44, $DD, $DD, $DD, $DD, $DD, $DD, $DD, $D4, $4B, $BB, $BB, $BB, $BB, $BB, $BC, $CC, $CC ; row 37
 	db $BB, $BB, $BB, $BB, $BB, $BB, $66, $CC, $C6, $66, $55, $55, $55, $54, $44, $DD, $DD, $DD, $DD, $DD, $DD, $DD, $44, $BB, $BB, $BB, $BB, $BB, $BB, $CC, $CC, $CC ; row 38
-	db $BB, $BB, $BB, $BB, $BB, $BB, $B6, $6C, $66, $65, $55, $55, $55, $54, $4E, $4D, $DD, $DD, $DD, $DD, $DD, $D4, $4B, $BB, $BB, $BB, $BB, $BB, $BC, $CC, $CC, $CC ; row 39
+	db $BB, $BB, $BB, $BB, $BB, $BB, $B6, $6C, $66, $65, $55, $55, $55, $54, $4F, $4D, $DD, $DD, $DD, $DD, $DD, $D4, $4B, $BB, $BB, $BB, $BB, $BB, $BC, $CC, $CC, $CC ; row 39
 	db $BB, $BB, $BB, $BB, $BB, $BB, $BB, $6C, $66, $55, $55, $55, $55, $5B, $BB, $44, $DD, $DD, $DD, $DD, $DD, $D4, $BB, $BB, $BB, $BB, $BB, $BB, $CC, $CC, $CC, $CC ; row 40
 	db $BB, $BB, $BB, $BB, $BB, $BB, $BB, $BC, $55, $55, $55, $BB, $B1, $BB, $BB, $B4, $4D, $DD, $DD, $DD, $DD, $44, $BB, $BB, $BB, $BB, $BB, $BC, $CC, $CC, $CC, $CC ; row 41
 	db $BB, $BB, $9B, $BB, $BB, $BB, $BB, $BC, $55, $55, $BB, $BB, $BB, $BB, $BB, $BB, $44, $DD, $DD, $DD, $D4, $4B, $BB, $BB, $BB, $BB, $BB, $BC, $CC, $CC, $CC, $CC ; row 42
@@ -266,6 +266,7 @@ BoulderTable::
 	db 0,  9, 40, 4, 7   ; WH Midoro Swamp cave blocker
 	db 0, 46, 47, 8, 9   ; WH eastern road to Mido
 	db 1,  8, 34, 16, 9  ; DM Spectacle Rock boulder near Hammer cave
+	db 2, 29, 39, 128, 4 ; East Hyrule rock -> desert
 	db $FF
 
 ; Cleared Palaces: world, x, y, wPalacesCleared bitmask -> turns into OWT_MOUNTAIN when cleared
