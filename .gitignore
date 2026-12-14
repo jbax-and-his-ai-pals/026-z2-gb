@@ -1,0 +1,16 @@
+# Build outputs
+build/
+*.o
+*.gb
+*.gbc
+*.sym
+*.map
+*.sav
+*.sn*
+
+# Downloaded local tools
+tools/
+
+# Reference ROMs
+roms/
+*.nes
